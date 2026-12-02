@@ -29,6 +29,8 @@ COPY ./web/static /app/static
 WORKDIR /app
 # Build the Yew application in release mode
 RUN RUSTFLAGS="--cfg=web_sys_unstable_apis --cfg getrandom_backend=\"wasm_js\"" trunk build --features server_build --release
+COPY ./startup/version-web-bundle.sh /app/version-web-bundle.sh
+RUN sh /app/version-web-bundle.sh dist
 # Compressed copies for nginx's gzip_static
 RUN find dist -type f \( -name '*.wasm' -o -name '*.js' -o -name '*.css' -o -name '*.json' -o -name '*.html' -o -name '*.svg' \) \
     -size +1k -exec gzip -9 -k {} \;
