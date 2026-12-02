@@ -1,5 +1,12 @@
 {
   "@@locale": "en",
+  "speakerPlaying": "Playing",
+  "speakerPaused": "Paused",
+  "speakerMute": "Mute speaker",
+  "speakerUnmute": "Unmute speaker",
+  "speakerVolume": "Speaker volume",
+  "speakerSeek": "Playback position",
+  "speakerStop": "Stop playback",
   "library": "Library",
   "@library": {
     "description": "Library tab label"

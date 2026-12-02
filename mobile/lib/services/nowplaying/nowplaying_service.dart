@@ -39,6 +39,9 @@ class NowPlayingDevice {
   final bool playing;
   final double speed;
   final int updatedAt;
+  final double? volumeLevel;
+  final bool muted;
+  final bool grouped;
 
   /// Actions the device says it applies. Empty: it predates the `capabilities`
   /// connect parameter, so it handles [legacyActions].
@@ -68,6 +71,9 @@ class NowPlayingDevice {
     required this.playing,
     required this.speed,
     required this.updatedAt,
+    this.volumeLevel,
+    this.muted = false,
+    this.grouped = false,
     this.capabilities = const [],
   });
 
@@ -93,6 +99,9 @@ class NowPlayingDevice {
       playing: json['playing'] as bool? ?? false,
       speed: _toDouble(json['speed']),
       updatedAt: _toInt(json['updated_at']),
+      volumeLevel: (json['volume_level'] as num?)?.toDouble(),
+      muted: json['volume_muted'] == true,
+      grouped: (json['group_members'] as List?)?.isNotEmpty ?? false,
       capabilities:
           (json['capabilities'] as List?)?.whereType<String>().toList() ??
               const [],
@@ -121,7 +130,7 @@ class NowPlayingService {
   static const _storage = FlutterSecureStorage();
   static const _deviceIdKey = 'pinepods_device_id';
 
-  /// The user's other PinePods clients. Music Assistant speakers are omitted.
+  /// The user's other PinePods clients and Music Assistant speakers.
   final ValueNotifier<List<NowPlayingDevice>> devices =
       ValueNotifier<List<NowPlayingDevice>>(const []);
 
@@ -477,13 +486,7 @@ class NowPlayingService {
 
     switch (msg['type'] as String?) {
       case 'devices':
-        // `ma_devices` is the Music Assistant speaker list. Mobile ignores it
-        // and also drops any speaker that still arrives inside `devices`.
-        final parsed = _deviceList(msg['devices']);
-        devices.value = parsed
-            .where((d) =>
-                d.deviceId != _deviceId && includeInOtherDevices(d.deviceType))
-            .toList();
+        devices.value = remoteDevicesFromFrame(msg, _deviceId);
         break;
       case 'command':
         final action = msg['action'] as String?;
@@ -612,14 +615,6 @@ class NowPlayingService {
     );
   }
 
-  List<NowPlayingDevice> _deviceList(dynamic raw) {
-    final list = raw is List ? raw : const [];
-    return list
-        .whereType<Map>()
-        .map((d) => NowPlayingDevice.fromJson(d.cast<String, dynamic>()))
-        .toList();
-  }
-
   void dispose() {
     disconnect();
     devices.dispose();
@@ -628,7 +623,22 @@ class NowPlayingService {
   }
 }
 
-/// Music Assistant speakers are a web-only surface. The mobile other-devices
-/// list never includes them, even when the relay still sends that device type.
-bool includeInOtherDevices(String deviceType) =>
-    deviceType.toLowerCase() != 'music_assistant';
+/// Older relays include speakers in devices. Prefer the dedicated snapshot
+/// when a relay sends the same player in both lists.
+List<NowPlayingDevice> remoteDevicesFromFrame(
+  Map<String, dynamic> frame,
+  String? selfId,
+) {
+  final devices = <String, NowPlayingDevice>{};
+  for (final key in ['devices', 'ma_devices']) {
+    final rows = frame[key];
+    if (rows is! List) continue;
+    for (final row in rows.whereType<Map<String, dynamic>>()) {
+      final device = NowPlayingDevice.fromJson(row);
+      if (device.deviceId.isNotEmpty && device.deviceId != selfId) {
+        devices[device.deviceId] = device;
+      }
+    }
+  }
+  return devices.values.toList();
+}

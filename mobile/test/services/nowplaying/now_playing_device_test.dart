@@ -24,13 +24,22 @@ void main() {
     expect(d.supports('set_volume'), isFalse);
   });
 
-  test('music assistant speakers stay out of the other-devices list', () {
-    expect(includeInOtherDevices('music_assistant'), isFalse);
-    expect(includeInOtherDevices('Music_Assistant'), isFalse);
-    expect(includeInOtherDevices('Web'), isTrue);
-    expect(includeInOtherDevices('iOS'), isTrue);
-    expect(includeInOtherDevices('Android'), isTrue);
-    expect(includeInOtherDevices('Firewood'), isTrue);
+  test('lists clients and idle speakers once across both relay formats', () {
+    final frame = {
+      'devices': [
+        {'device_id': 'self'},
+        {'device_id': 'web'},
+        {'device_id': 'ma:1:speaker', 'device_type': 'music_assistant'},
+      ],
+      'ma_devices': [
+        {'device_id': 'ma:1:speaker', 'device_name': 'Kitchen'},
+      ],
+    };
+    final devices = remoteDevicesFromFrame(frame, 'self');
+    expect(devices.map((d) => d.deviceId), ['web', 'ma:1:speaker']);
+    expect(devices.last.deviceName, 'Kitchen');
+    expect(remoteDevicesFromFrame({'devices': frame['devices']}, 'self').length, 2);
+    expect(remoteDevicesFromFrame({}, 'self'), isEmpty);
   });
 
   test('non-string entries are ignored', () {

@@ -268,7 +268,7 @@ class _EpisodeContextMenuState extends State<EpisodeContextMenu> {
       valueListenable: service.devices,
       builder: (context, deviceList, _) {
         if (!deviceList.any((d) =>
-            includeInOtherDevices(d.deviceType) && d.supports('play_episode'))) {
+            d.supports('play_episode'))) {
           return const SizedBox.shrink();
         }
         return _buildMenuOption(
