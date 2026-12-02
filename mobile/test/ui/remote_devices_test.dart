@@ -79,4 +79,58 @@ void main() {
       verify(() => relay.sendCommand('ma:7:kitchen', 'pause', any())).called(1);
     },
   );
+
+  testWidgets('a long speaker list scrolls below the status bar', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(412, 920);
+    tester.view.padding = const FakeViewPadding(top: 40, bottom: 24);
+    addTearDown(tester.view.reset);
+
+    final relay = _Relay();
+    final devices = remoteDevicesFromFrame({
+      'ma_devices': [
+        for (var i = 1; i <= 24; i++)
+          {
+            'device_id': 'ma:7:speaker$i',
+            'device_type': 'music_assistant',
+            'device_name': 'Speaker $i',
+            'volume_level': 50,
+            'capabilities': ['play_episode', 'volume_set'],
+          },
+      ],
+    }, 'phone');
+    when(() => relay.devices).thenReturn(ValueNotifier(devices));
+    when(() => relay.lastCommandError).thenReturn(ValueNotifier(null));
+    when(() => relay.hasLocalPlayback).thenReturn(false);
+    GlobalServices.initialize(
+      pinepodsAudioService: _Audio(),
+      pinepodsService: _PinePods(),
+      nowPlayingService: relay,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(appBar: AppBar(actions: const [RemoteDevicesButton()])),
+      ),
+    );
+    await tester.tap(find.byTooltip('Other devices'));
+    await tester.pumpAndSettle();
+
+    final sheet = find.byType(BottomSheet);
+    final sheetTop = tester.getTopLeft(sheet).dy;
+    // A backdrop remains visible and tappable below the system status bar.
+    expect(sheetTop, greaterThanOrEqualTo(40 + 0.2 * (920 - 40) - 1));
+    final heading = find.text('Other devices');
+    final headingTop = tester.getTopLeft(heading);
+    await tester.scrollUntilVisible(find.text('Speaker 24'), 400);
+    expect(find.text('Speaker 24').hitTestable(), findsOneWidget);
+    expect(tester.getTopLeft(heading), headingTop);
+
+    await tester.tapAt(Offset(200, sheetTop - 10));
+    await tester.pumpAndSettle();
+    expect(sheet, findsNothing);
+  });
 }

@@ -318,3 +318,5 @@ MA must be able to open the stream URL. If playback starts and immediately stops
 The [PinePods community provider](https://github.com/brdweb/ma-provider-pinepods) lets Music Assistant browse a PinePods account directly. Set its server URL to the same origin as the bridge's external base URL. For a matching account the bridge sends the provider's native podcast episode URI. Music Assistant then supplies its podcast speed control and reports position and completion to PinePods. Explicit alternate-enclosure selections and YouTube episodes use the URL path. With the provider absent the bridge continues to handle progress itself.
 
 ![Other devices on mobile with a browser and a Music Assistant speaker](mobile-ma-other-devices.png)
+
+On mobile, scroll inside **Other devices** to reach more speakers. The heading stays in place. Tap the dimmed area above the sheet to close it. [Long speaker list on Android](mobile-ma-speaker-list.png)
