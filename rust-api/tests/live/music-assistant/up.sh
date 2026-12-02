@@ -53,7 +53,8 @@ infra() {
     provider_mount=(-v "$PROVIDER_SRC/pinepods:/providers/pinepods:ro" -e PYTHONDEVMODE=1)
     provider_args=(--dev-providers-dir /providers)
   fi
-  docker run -d --name pp-live-ma --network $NET -v pp-live-ma-data:/data     "${provider_mount[@]}" "$MA_IMAGE" "${provider_args[@]}" >/dev/null
+  docker run -d --name pp-live-ma --network $NET -v pp-live-ma-data:/data \
+    "${provider_mount[@]}" "$MA_IMAGE" "${provider_args[@]}" >/dev/null
   # Speakers: squeezelite playing into a PulseAudio null sink, which runs in real time.
   for n in 1 2; do
     docker run -d --name pp-live-player$n --network $NET debian:bookworm-slim bash -c '

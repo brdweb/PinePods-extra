@@ -120,12 +120,13 @@ def setup():
     wait_for("PinePods API", lambda: http("GET", f"{PP}/api/pinepods_check")[0] == 200, 1800, 5)
     if "pp_key" not in S:
         hashed = os.environ["ADMIN_HASH"]
-        status, body = http("POST", f"{PP}/api/data/create_first", {"username": ADMIN_USER, "password": hashed, "email": "live@example.test", "fullname": "Live Admin"})
-        assert status == 200, f"create_first: {status} {body}"
-        S["user_id"] = body["user_id"]
+        status, _ = http("POST", f"{PP}/api/data/create_first", {"username": ADMIN_USER, "password": hashed, "email": "live@example.test", "fullname": "Live Admin"}, timeout=180)
+        # A previous setup may have created the test account before saving its key.
+        assert status in (200, 403), f"create_first: {status}"
         basic = base64.b64encode(f"{ADMIN_USER}:{ADMIN_PASS}".encode()).decode()
         status, body = http("GET", f"{PP}/api/data/get_key", headers={"Authorization": f"Basic {basic}"})
-        assert status == 200 and body.get("retrieved_key"), f"get_key: {status} {body}"
+        assert status == 200 and body.get("retrieved_key"), f"get_key: {status}"
+        S["user_id"] = body["user_id"]
         S["pp_key"] = body["retrieved_key"]
         save(S)
     uid = S["user_id"]
@@ -624,14 +625,31 @@ def t_provider():
     reset(episode)
     set_position(episode, 120)
     command_ok("play_episode", episode_id=episode)
-    wait_for("native episode", lambda: (queue().get("current_item") or {}).get("media_item", {}).get("uri") == uri)
-    elapsed = wait_for("native resume", lambda: ma_elapsed()[0] if ma_elapsed()[0] >= 119 else None)
+    wait_for("native episode", lambda: ((queue().get("current_item") or {}).get("media_item") or {}).get("uri") == uri)
+    def playing_from(position):
+        elapsed, state, _ = ma_elapsed()
+        return elapsed if state == "playing" and elapsed >= position else None
+    elapsed = wait_for("native resume", lambda: playing_from(123))
     check("bridge selected native podcast at PinePods resume", elapsed < 140)
     command_ok("seek", position_sec=180)
-    wait_for("native seek", lambda: ma_elapsed()[0] >= 179)
+    wait_for("audio playing after the seek", lambda: playing_from(184))
     command_ok("pause")
     wait_for("provider progress in PinePods", lambda: (saved_position(episode)[0] or 0) >= 179)
     check("provider saved the new position", True)
+    # Start a different episode inside MA. There is no PinePods cast or bridge resume seek.
+    other = ep(2)
+    stop_all()
+    set_position(other, 90)
+    other_uri = f"{instance}://podcast_episode/{other}"
+    ma("player_queues/play_media", queue_id=player(), media=other_uri, option="replace")
+    def resumed_in_ma():
+        elapsed, state, name = ma_elapsed()
+        return state == "playing" and name == "Episode 2" and 89 <= elapsed < 110
+    wait_for("MA-started playback at the PinePods position", resumed_in_ma)
+    check("MA resumed a different episode directly from PinePods", True)
+    ma("player_queues/set_playback_speed", queue_id=player(), speed=1.5)
+    wait_for("native speed", lambda: queue().get("playback_speed") == 1.5)
+    check("MA applied native podcast playback speed", True)
 
 
 TESTS = {
