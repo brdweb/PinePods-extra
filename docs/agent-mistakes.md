@@ -11,6 +11,11 @@ Repeatable mistakes reviewers catch in this repository. Read this file before st
 
 ## Entries
 
+- **Date:** 2026-12-01
+- **PR:** https://github.com/brdweb/PinePods-extra/pull/64
+- **Mistake:** A pull request tool inferred the upstream base from the fork relationship and opened an upstream draft. Closing it left a public record and a notification.
+- **Rule going forward:** Supply the full base repository explicitly in the PR creation call. For fork work, use `brdweb/PinePods-extra` and confirm the returned base repository before linking the PR.
+
 - **Date:** 2026-11-05
 - **PR:** none (caught during local verification)
 - **Mistake:** Ran `docker build -f dockerfile .` cold. BuildKit builds the `builder` stage (web, `trunk build --release` with `lto = true`) and the `rust-api-builder` stage at the same time. rustc ran out of memory and was killed (`signal: 9, SIGKILL`), and the build failed after about 25 minutes.

@@ -36,3 +36,5 @@ What it found on 2026-11-25, against Music Assistant 2.10.13: the first play on 
 `CACHE` names the Docker volumes for the cargo registry, the build and the Python environment (default `pp-live`).
 
 Limits: squeezelite players have no mute in Music Assistant, and a null sink is not a Chromecast or a Sonos. The PinePods API is reached at `http://pp-live-api:8032` without nginx. The feed host is allowed through `PINEPODS_FEED_ALLOWED_HOSTS`.
+
+To exercise the community provider, set `PROVIDER_SRC` to the local checkout of `brdweb/ma-provider-pinepods` and `MA_IMAGE=ghcr.io/music-assistant/server:2.11.0.dev2026120103` before running `./up.sh infra`. After setup, run `./run.sh resume_saved` to check URL playback before installing the provider. Then run `./run.sh provider`. It installs the provider for the test account, casts a native episode from PinePods, and pauses after audio advances past a seek. It checks the saved position in PinePods, starts a second episode directly from Music Assistant at the PinePods position, and sets its speed to 1.5×.
