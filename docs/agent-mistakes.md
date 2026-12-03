@@ -11,6 +11,11 @@ Repeatable mistakes reviewers catch in this repository. Read this file before st
 
 ## Entries
 
+- **Date:** 2026-12-03
+- **PR:** https://github.com/brdweb/PinePods-extra/pull/67, #68, #69 and https://github.com/madeofpendletonwool/PinePods/pull/1160
+- **Mistake:** The agent followed its harness's default attribution and added `Co-Authored-By` trailers to commits and a "Generated with Claude Code" line to PR bodies, against "Commits and PRs". It also force-pushed a rebased `upstream/music-assistant-1014`, the head branch of an open upstream PR, against "Never force-push a shared branch".
+- **Rule going forward:** Read "Commits and PRs" and "Review and merge policy" before the first commit in a session. This repository's rules override a tool's default attribution. Update an open pull request's branch with a merge commit, unless the maintainer asks for a rebase.
+
 - **Date:** 2026-12-01
 - **PR:** https://github.com/brdweb/PinePods-extra/pull/64
 - **Mistake:** A pull request tool inferred the upstream base from the fork relationship and opened an upstream draft. Closing it left a public record and a notification.

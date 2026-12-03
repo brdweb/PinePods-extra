@@ -12,7 +12,7 @@ This repository is a fork of [madeofpendletonwool/PinePods](https://github.com/m
 - `web/` — Yew frontend, Trunk, feature `server_build`. The Tauri shell is `web/src-tauri/`.
 - `mobile/` — Flutter app. CI pins Flutter 3.47.9. Mobile lists Music Assistant speakers through the existing now-playing relay.
 
-This fork adds Podcasting 2.0 on web and mobile (`docs/podcasting2-api.md`) and Music Assistant output on web and mobile (`docs/music-assistant.md`). Native provider episodes support playback speed in Music Assistant. The web UI hides speed while it is following a Music Assistant speaker. Features are contributed upstream later as separate squashed pull requests. Those upstream pull requests must not include `AGENTS.md`, `CLAUDE.md`, `docs/agent-mistakes.md`, or the `.gitignore` lines for `AGENTS.local.md` and `CLAUDE.local.md`.
+This fork adds Podcasting 2.0 on web and mobile (`docs/podcasting2-api.md`) and Music Assistant output on web and mobile (`docs/music-assistant.md`). Native provider episodes support playback speed in Music Assistant. The web UI hides speed while it is following a Music Assistant speaker. Features are contributed upstream later as separate squashed pull requests. Those upstream pull requests must not include `AGENTS.md`, `CLAUDE.md`, `docs/agent-mistakes.md`, `docs/upstream-divergence.md`, or the `.gitignore` lines for `AGENTS.local.md` and `CLAUDE.local.md`.
 
 ## Commands
 
@@ -122,7 +122,7 @@ bash startup/tests/ytdlp-root-squash.sh
 - Never weaken or delete a test to make CI pass.
 - Keep a pull request to about 400 changed lines. Split work that would exceed that.
 - When a requirement is ambiguous, ask in the PR instead of guessing.
-- Upstream pull requests must not include this file, `CLAUDE.md`, `docs/agent-mistakes.md`, or the local-notes `.gitignore` lines.
+- Upstream pull requests must not include this file, `CLAUDE.md`, `docs/agent-mistakes.md`, `docs/upstream-divergence.md`, or the local-notes `.gitignore` lines. `docs/upstream-divergence.md` lists what the fork carries that upstream doesn't, and the plan for upstream pull requests. Read it before an upstream sync or upstream pull request, and update it afterwards.
 
 ## Commits and PRs
 
