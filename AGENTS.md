@@ -10,9 +10,9 @@ This repository is a fork of [madeofpendletonwool/PinePods](https://github.com/m
 
 - `rust-api/` — Rust 2021 Axum API (`pinepods-api`, `rust-version` 1.99). `Cargo.lock` is committed. Schema SQL is `database_functions/`, applied by `startup/setup_database_new.py`. A new SQLite database starts from the generated `database_functions/sqlite_baseline.sql`; a migration that is not in the baseline runs on SQLite only when it is registered with `sqlite=True` and handles `db_type == "sqlite"`. Code outside `database/` reaches all three backends through `dialect_match!`, whose `pg` arm also runs on SQLite.
 - `web/` — Yew frontend, Trunk, feature `server_build`. The Tauri shell is `web/src-tauri/`.
-- `mobile/` — Flutter app. CI pins Flutter 3.47.9. The mobile app has no Music Assistant features.
+- `mobile/` — Flutter app. CI pins Flutter 3.47.9. Mobile lists Music Assistant speakers through the existing now-playing relay.
 
-This fork adds Podcasting 2.0 on web and mobile (`docs/podcasting2-api.md`) and Music Assistant output on the web only (`docs/music-assistant.md`). Music Assistant targets do not offer playback speed. The web UI hides speed while it is following a Music Assistant speaker. Features are contributed upstream later as separate squashed pull requests. Those upstream pull requests must not include `AGENTS.md`, `CLAUDE.md`, `docs/agent-mistakes.md`, or the `.gitignore` lines for `AGENTS.local.md` and `CLAUDE.local.md`.
+This fork adds Podcasting 2.0 on web and mobile (`docs/podcasting2-api.md`) and Music Assistant output on web and mobile (`docs/music-assistant.md`). Native provider episodes support playback speed in Music Assistant. The web UI hides speed while it is following a Music Assistant speaker. Features are contributed upstream later as separate squashed pull requests. Those upstream pull requests must not include `AGENTS.md`, `CLAUDE.md`, `docs/agent-mistakes.md`, or the `.gitignore` lines for `AGENTS.local.md` and `CLAUDE.local.md`.
 
 ## Commands
 
@@ -132,7 +132,7 @@ Pass `--repo brdweb/PinePods-extra` to every `gh` command so nothing targets ups
 
 ## Review guidance
 
-No reviewer runs automatically: Codex (`chatgpt-codex-connector`) reviews are turned off. A reviewer should focus on Axum handlers staying in sync with `rust-api/openapi.json`, Postgres and MariaDB differences, Podcasting 2.0 on both web and mobile, and Music Assistant on the web only (no mobile UI, no playback speed while a Music Assistant speaker is the target, tokens never returned). Claude Code is optional: someone calls it in with `@claude`, where configured, for risky PRs only, and it never runs automatically. The agent that opened the PR fixes review findings. The maintainer merges.
+No reviewer runs automatically: Codex (`chatgpt-codex-connector`) reviews are turned off. A reviewer should focus on Axum handlers staying in sync with `rust-api/openapi.json`, Postgres and MariaDB differences, Podcasting 2.0 on both web and mobile, and Music Assistant on web and mobile (relay capabilities, account-scoped provider selection, tokens never returned). Claude Code is optional: someone calls it in with `@claude`, where configured, for risky PRs only, and it never runs automatically. The agent that opened the PR fixes review findings. The maintainer merges.
 
 ## Review and merge policy
 

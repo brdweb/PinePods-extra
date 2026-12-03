@@ -139,7 +139,6 @@ pub struct MusicAssistantState {
     pub warning: Option<String>,
     pub last_error: Option<String>,
     pub players: Vec<MaPlayer>,
-    pub picker_open: bool,
     /// Set when an episode menu asks the picker to start that episode.
     pub pending_episode: Option<PendingEpisode>,
     /// Which player the bottom bar follows while this browser is not playing.
@@ -159,7 +158,7 @@ pub fn apply_settings(view: &MaSettings) {
         s.last_error = view.last_error.clone();
         if !view.enabled {
             s.players.clear();
-            s.picker_open = false;
+            s.pending_episode = None;
             s.recent_transport.clear();
         }
     });
@@ -184,7 +183,7 @@ pub fn apply_players(list: MaPlayersResponse) {
             Vec::new()
         };
         if !list.enabled {
-            s.picker_open = false;
+            s.pending_episode = None;
             s.recent_transport.clear();
         } else {
             for player in &s.players {
@@ -244,8 +243,8 @@ pub fn open_speaker_picker(episode_id: i32, is_youtube: bool) {
             episode_id,
             is_youtube,
         });
-        s.picker_open = true;
     });
+    Dispatch::<crate::requests::now_playing::NowPlayingState>::global().reduce_mut(|s| s.panel_open = true);
 }
 
 // ============================ Errors =====================================

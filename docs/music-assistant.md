@@ -1,6 +1,6 @@
 # Music Assistant output
 
-PinePods can play episodes on [Music Assistant](https://www.music-assistant.io/) (MA) players and groups. The bridge is opt-in, per user, and off until that user saves an enabled configuration. Web and mobile remote-device screens target other PinePods clients on the now-playing relay. Music Assistant players are not in that list. They appear only in the MA-Speakers panel. This document is the contract for the extra settings, volume, and grouping UI.
+PinePods can play episodes on [Music Assistant](https://www.music-assistant.io/) (MA) players and groups. The bridge is opt-in, per user, and off until that user saves an enabled configuration. Open **Other devices** on web or mobile to play on a speaker or group. Both drawers support volume, mute and seeking. The web drawer also provides group management. Configure the bridge once in PinePods web settings for the account used on both clients.
 
 Music Assistant 2.10.x is the tested server. The live transport is MA's WebSocket (`ws://host:8095/ws`). MA also accepts JSON-RPC `POST /api` with `Authorization: Bearer <token>`; PinePods does not call that path.
 
@@ -211,7 +211,7 @@ Transport args match the existing relay: `seek` uses `position_sec` (or `positio
 
 `episode_id` is `0` until the queue is playing a PinePods stream URL. Title, artwork, and duration are filled from episode metadata once that URL is seen. `playing` is true for MA states `playing` and `buffering`.
 
-Those snapshots are registered on the relay so commands and the MA-Speakers panel can read them. The device-list frame splits them out of the other-devices list: `devices` is other PinePods clients, and `ma_devices` is every Music Assistant player. `GET /api/data/now_playing_devices` uses the same split. Web and mobile read `ma_devices` for the panel and the now-playing bar. A client that only lists `devices` does not show speakers there.
+The relay and `GET /api/data/now_playing_devices` send PinePods clients in `devices` and speakers in `ma_devices`. Both clients present them in Other devices and accept older relays that put speakers in `devices`.
 
 A Sonos speaker often reports `playback_state: idle` while a Music Assistant queue is still loaded: the Sonos provider rewrites a pause as idle, a sync member reports idle while its coordinator plays, and a coordinator change moves `active_source` (which Music Assistant sets to null while its own queue is the source). PinePods keeps the loaded episode across those updates. An idle report does not clear the stream and does not force `playing` off. An explicit `paused` sets `playing` to false and keeps the stream. A Sonos pause is a stop, and its elapsed time falls back to where the stream started (a resume or seek offset). While a queue is not playing, PinePods shows and saves Music Assistant's `resume_pos` instead, which Music Assistant sets to the real position when a playing queue pauses or stops, and holds it until the queue plays again. A null `current_item` or `current_media` is a real stop and clears it. A partial player update with a missing or null state keeps the previous state. An unavailable player stays registered while an episode is loaded. `player_removed` still drops it. The speaker list refreshes every 12 seconds. Play, pause, and stop stay on the row while that player has a loaded episode or was playing, buffering, or paused in the last 60 seconds, including when a refresh reports idle, some other state, or unavailable. An unavailable row says Reconnecting. An unrecognized state says Unknown. A PinePods websocket reconnect does not clear the device list the bar is reading.
 
@@ -293,7 +293,7 @@ curl -sS -X PUT "$PINEPODS/api/data/music_assistant/settings" \
 ```
 
 5. Probe first if you want, with `POST /api/data/music_assistant/test` and the same URL and token. Then `GET /api/data/music_assistant/players?user_id=1` until `connected` is true.
-6. In the web or mobile app, open Settings and turn on Music Assistant, or save with the curl above. After `connected` is true, the MA-Speakers panel lists players and groups. Play, volume, mute, and grouping are on that panel and on the now-playing bar while an MA device has an episode. Those players do not appear under Other devices. The same actions work over `POST /api/data/music_assistant/command` and over the now-playing relay.
+6. Open **Other devices** on web or mobile. Select a speaker in the episode menu to start it, or send the current episode from the devices window. The web drawer also controls volume, mute and grouping.
 
 MA must be able to open the stream URL. If playback starts and immediately stops, check that `external_base_url` is reachable from the MA host and that the episode's podcast is the one the scoped RSS key allows.
 
@@ -312,3 +312,11 @@ MA must be able to open the stream URL. If playback starts and immediately stops
 - Queue advance has a short gap between episodes while the next stream loads. It is not gapless.
 - Each API replica opens its own MA session. A command runs on the replica that holds the commanding client. Progress writes are absolute, so overlapping replicas do not stack time. There is no lock electing a single connection.
 - YouTube uses the same stream proxy (`type=youtube`) and is not covered by a separate test.
+
+## Native podcast playback
+
+The [PinePods community provider](https://github.com/brdweb/ma-provider-pinepods) lets Music Assistant browse a PinePods account directly. Set its server URL to the same origin as the bridge's external base URL. For a matching account the bridge sends the provider's native podcast episode URI. Music Assistant then supplies its podcast speed control and reports position and completion to PinePods. Explicit alternate-enclosure selections and YouTube episodes use the URL path. With the provider absent the bridge continues to handle progress itself.
+
+![Other devices on mobile with a browser and a Music Assistant speaker](mobile-ma-other-devices.png)
+
+On mobile, scroll inside **Other devices** to reach more speakers. The heading stays in place. Tap the dimmed area above the sheet to close it. [Long speaker list on Android](mobile-ma-speaker-list.png)

@@ -32,6 +32,8 @@ IconData _deviceIcon(String deviceType) {
     case 'android':
     case 'mobile':
       return PhosphorIconsRegular.deviceMobile;
+    case 'music_assistant':
+      return PhosphorIconsRegular.speakerHigh;
     case 'firewood':
       return PhosphorIconsRegular.terminalWindow;
     default:
@@ -74,11 +76,8 @@ Future<void> showPlayOnDevicePicker(
 }
 
 /// The picker's rows: only devices that can start an episode.
-List<NowPlayingDevice> _otherDevices(List<NowPlayingDevice> deviceList) =>
-    deviceList.where((d) => includeInOtherDevices(d.deviceType)).toList();
-
 Widget _playOnList(BuildContext context, List<NowPlayingDevice> deviceList) {
-  final targets = _otherDevices(deviceList)
+  final targets = deviceList
       .where((d) => d.supports('play_episode'))
       .toList();
   return Column(
@@ -99,8 +98,8 @@ Widget _playOnList(BuildContext context, List<NowPlayingDevice> deviceList) {
           padding: const EdgeInsets.all(24),
           child: Text(L.of(context)!.no_other_devices_online),
         ),
-      for (final d in targets)
-        ListTile(
+      Flexible(child: ListView(shrinkWrap: true, children: [
+        for (final d in targets) ListTile(
           leading: Icon(_deviceIcon(d.deviceType)),
           title: Text(_deviceLabel(d)),
           subtitle: Text(d.episodeId == 0
@@ -108,6 +107,7 @@ Widget _playOnList(BuildContext context, List<NowPlayingDevice> deviceList) {
               : (d.playing ? 'playing ${d.title}' : 'paused')),
           onTap: () => Navigator.of(context).pop(d),
         ),
+      ])),
     ],
   );
 }
@@ -130,7 +130,7 @@ class RemoteDevicesButton extends StatelessWidget {
     return ValueListenableBuilder<List<NowPlayingDevice>>(
       valueListenable: service.devices,
       builder: (context, deviceList, _) {
-        final others = _otherDevices(deviceList);
+        final others = deviceList;
         if (hideWhenEmpty && others.isEmpty) return const SizedBox.shrink();
         final iconColor = color ?? Theme.of(context).primaryIconTheme.color;
         return Stack(
@@ -145,24 +145,26 @@ class RemoteDevicesButton extends StatelessWidget {
               Positioned(
                 top: 8,
                 right: 8,
-                child: Container(
-                  padding: const EdgeInsets.all(2),
-                  constraints: const BoxConstraints(
-                    minWidth: 16,
-                    minHeight: 16,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.primary,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    '${others.length}',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
+                child: IgnorePointer(
+                  child: Container(
+                    padding: const EdgeInsets.all(2),
+                    constraints: const BoxConstraints(
+                      minWidth: 16,
+                      minHeight: 16,
                     ),
-                    textAlign: TextAlign.center,
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.primary,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      '${others.length}',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
                   ),
                 ),
               ),
@@ -175,7 +177,8 @@ class RemoteDevicesButton extends StatelessWidget {
   void _showDevicePanel(BuildContext context, NowPlayingService service) {
     showModalBottomSheet<void>(
       context: context,
-      isScrollControlled: true,
+      useSafeArea: true,
+      scrollControlDisabledMaxHeightRatio: 0.8,
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
@@ -230,7 +233,7 @@ class _RemoteDevicesSheet extends StatelessWidget {
               child: ValueListenableBuilder<List<NowPlayingDevice>>(
                 valueListenable: service.devices,
                 builder: (context, deviceList, _) {
-                  final others = _otherDevices(deviceList);
+                  final others = deviceList;
                   if (others.isEmpty) {
                     return Padding(
                       padding: const EdgeInsets.all(24),
@@ -274,6 +277,7 @@ class _DeviceRow extends StatelessWidget {
         ? '${_fmtTime(device.positionSec)} / ${_fmtTime(device.durationSec)}'
         : _fmtTime(device.positionSec);
     final hasEpisode = device.episodeId != 0;
+    final volumeAction = device.grouped ? 'group_volume' : 'volume_set';
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -300,7 +304,7 @@ class _DeviceRow extends StatelessWidget {
               Text(
                 !hasEpisode
                     ? 'idle'
-                    : (device.playing ? '▶ playing' : '⏸ paused'),
+                    : (device.playing ? L.of(context)!.speakerPlaying : L.of(context)!.speakerPaused),
                 style: TextStyle(
                   fontSize: 12,
                   color: Theme.of(context).textTheme.bodySmall?.color,
@@ -317,6 +321,22 @@ class _DeviceRow extends StatelessWidget {
               alignment: Alignment.centerRight,
               child: _sendHereButton(context, label),
             ),
+          if (device.volumeLevel != null && device.supports(volumeAction))
+            Row(children: [
+              if (device.supports('volume_mute'))
+                IconButton(
+                  tooltip: device.muted ? L.of(context)!.speakerUnmute : L.of(context)!.speakerMute,
+                  icon: Icon(device.muted ? PhosphorIconsRegular.speakerSlash : PhosphorIconsRegular.speakerHigh),
+                  onPressed: () => service.sendCommand(device.deviceId, 'volume_mute', {'muted': !device.muted}),
+                ),
+              Expanded(child: _RemoteSlider(
+                key: ValueKey('${device.deviceId}-volume'),
+                label: L.of(context)!.speakerVolume,
+                value: device.volumeLevel!,
+                max: 100,
+                onCommit: (level) => service.sendCommand(device.deviceId, volumeAction, {'volume_level': level.round()}),
+              )),
+            ]),
           if (hasEpisode) ...[
             Text(
               progress,
@@ -325,8 +345,17 @@ class _DeviceRow extends StatelessWidget {
                 color: Theme.of(context).textTheme.bodySmall?.color,
               ),
             ),
+            if (device.durationSec > 0 && device.supports('seek'))
+              _RemoteSlider(
+                key: ValueKey('${device.deviceId}-seek'),
+                label: L.of(context)!.speakerSeek,
+                value: device.positionSec,
+                max: device.durationSec,
+                onCommit: (position) => service.sendCommand(device.deviceId, 'seek', {'position_sec': position}),
+              ),
             const SizedBox(height: 4),
-            Row(
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 if (device.supports('skip_back'))
                   IconButton(
@@ -357,7 +386,12 @@ class _DeviceRow extends StatelessWidget {
                       const {'seconds': 30},
                     ),
                   ),
-                const Spacer(),
+                if (device.supports('stop'))
+                  IconButton(
+                    tooltip: L.of(context)!.speakerStop,
+                    icon: const Icon(PhosphorIconsRegular.stop),
+                    onPressed: () => service.sendCommand(device.deviceId, 'stop'),
+                  ),
                 if (canSend) _sendHereButton(context, label),
                 TextButton.icon(
                   icon: const Icon(PhosphorIconsRegular.playCircle, size: 18),
@@ -388,6 +422,38 @@ class _DeviceRow extends StatelessWidget {
           messenger?.showSnackBar(SnackBar(content: Text(L.of(context)!.sent_to_device(label))));
         }
       },
+    );
+  }
+}
+
+class _RemoteSlider extends StatefulWidget {
+  const _RemoteSlider({super.key, required this.label, required this.value, required this.max, required this.onCommit});
+
+  final String label;
+  final double value;
+  final double max;
+  final ValueChanged<double> onCommit;
+
+  @override
+  State<_RemoteSlider> createState() => _RemoteSliderState();
+}
+
+class _RemoteSliderState extends State<_RemoteSlider> {
+  double? _dragging;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: widget.label,
+      child: Slider(
+        value: (_dragging ?? widget.value).clamp(0, widget.max).toDouble(),
+        max: widget.max,
+        onChanged: (value) => setState(() => _dragging = value),
+        onChangeEnd: (value) {
+          setState(() => _dragging = null);
+          widget.onCommit(value);
+        },
+      ),
     );
   }
 }

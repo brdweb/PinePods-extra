@@ -72,11 +72,7 @@ pub fn remote_devices() -> Html {
         e.stop_propagation();
         np_dispatch.reduce_mut(|s| s.panel_open = !s.panel_open);
     });
-    let device_count = np_state
-        .devices
-        .iter()
-        .filter(|d| include_in_other_devices(&d.device_type))
-        .count();
+    let device_count = np_state.devices.len() + np_state.ma_devices.len();
     html! {
         <div class="remote-devices">
             <button
@@ -105,6 +101,8 @@ pub fn remote_devices_panel() -> Html {
     let (ui_state, ui_dispatch) = use_store::<UIState>();
     let notif_dispatch = Dispatch::<NotificationState>::global();
     let open = np_state.panel_open;
+    let ma_players = use_selector(|s: &MusicAssistantState| s.players.iter()
+        .map(|p| p.device_id.clone()).collect::<std::collections::HashSet<_>>());
     // Only the fact that something is playing here matters for "Send here".
     let local_playing = ui_state.currently_playing.is_some();
 
@@ -117,7 +115,6 @@ pub fn remote_devices_panel() -> Html {
     let i18n_other_devices = i18n.t("remote_devices.other_devices").to_string();
     let i18n_no_other_devices = i18n.t("remote_devices.no_other_devices").to_string();
     let i18n_no_devices_description = i18n.t("remote_devices.no_devices_description").to_string();
-    let i18n_speakers = i18n.t("music_assistant.speakers").to_string();
     let i18n_volume = i18n.t("music_assistant.volume").to_string();
     let i18n_group_volume = i18n.t("music_assistant.group_volume").to_string();
     let i18n_stop = i18n.t("music_assistant.stop").to_string();
@@ -125,17 +122,6 @@ pub fn remote_devices_panel() -> Html {
     let i18n_skip_back = i18n.t("music_assistant.skip_back").to_string();
     let i18n_skip_fwd = i18n.t("music_assistant.skip_forward").to_string();
     let ma_enabled = use_selector(|s: &MusicAssistantState| s.enabled);
-    let open_speakers = {
-        let np_dispatch = np_dispatch.clone();
-        Callback::from(move |_: MouseEvent| {
-            np_dispatch.reduce_mut(|s| s.panel_open = false);
-            Dispatch::<MusicAssistantState>::global().reduce_mut(|s| {
-                s.pending_episode = None;
-                s.picker_open = true;
-            });
-        })
-    };
-
     // Observe "Play here" / inbound remote-play requests and start playback on THIS
     // device. This lives here (not in AudioPlayer) because AudioPlayer only mounts
     // once something is already playing locally — an idle tab must still be able to
@@ -216,15 +202,14 @@ pub fn remote_devices_panel() -> Html {
         .filter(|d| d.episode_id != 0)
         .collect();
     let ma_playing = ma_devices.iter().any(|d| d.playing);
-    let tick = use_state(|| 0u32);
+    let tick = use_force_update();
     {
         let tick = tick.clone();
         use_effect_with((open, ma_playing), move |(open, playing)| {
             let iv = if *open && *playing {
                 let tick = tick.clone();
                 Some(Interval::new(1_000, move || {
-                    let next = *tick + 1;
-                    tick.set(next);
+                    tick.force_update();
                 }))
             } else {
                 None
@@ -232,13 +217,18 @@ pub fn remote_devices_panel() -> Html {
             move || drop(iv)
         });
     }
-    let _ = *tick;
     let now = now_unix();
 
     let close = {
         let np_dispatch = np_dispatch.clone();
         Callback::from(move |_: MouseEvent| np_dispatch.reduce_mut(|s| s.panel_open = false))
     };
+    use_effect_with(open, |open| {
+        if !open {
+            Dispatch::<MusicAssistantState>::global().reduce_mut(|s| s.pending_episode = None);
+        }
+        || ()
+    });
     // Stop clicks inside the panel from bubbling to the topbar / closing it.
     let stop = Callback::from(|e: MouseEvent| e.stop_propagation());
 
@@ -256,7 +246,7 @@ pub fn remote_devices_panel() -> Html {
         let i18n_skip_back = i18n_skip_back.clone();
         let i18n_skip_fwd = i18n_skip_fwd.clone();
         let notif_dispatch = notif_dispatch.clone();
-        move |device: &NowPlayingDevice| -> Html {
+        move |device: &NowPlayingDevice, in_speaker_row: bool| -> Html {
             let id = device.device_id.clone();
             let is_playing = device.playing;
             // Connected but nothing loaded (episode_id 0): listed so it can be a
@@ -299,7 +289,7 @@ pub fn remote_devices_panel() -> Html {
                 displayed_position(
                     device.position_sec,
                     device.playing,
-                    1.0,
+                    device.speed,
                     device.updated_at,
                     now,
                 )
@@ -363,7 +353,8 @@ pub fn remote_devices_panel() -> Html {
                 .map(|members| !members.is_empty())
                 .unwrap_or(false);
             html! {
-                <div class="rd-row">
+                <div class={(!in_speaker_row).then_some("rd-row")}>
+                    if !in_speaker_row {
                     <div class="rd-row-top">
                         <span class="rd-name">
                             <i class={ device_icon(&device.device_type) }></i>{ label }
@@ -372,6 +363,7 @@ pub fn remote_devices_panel() -> Html {
                             { if is_idle { "idle" } else if is_playing { "▶ playing" } else { "⏸ paused" } }
                         </span>
                     </div>
+                    }
                     <span class="rd-track">{ track }</span>
                     if !is_idle {
                         <span class="rd-progress">{ progress }</span>
@@ -387,7 +379,7 @@ pub fn remote_devices_panel() -> Html {
                             <i class="ph ph-skip-back"></i>
                         </button>
                         }
-                        if can_play_pause {
+                        if can_play_pause && !in_speaker_row {
                         <button type="button" class="iconbtn" title={ if is_playing { i18n_pause.clone() } else { i18n_play.clone() } } onclick={on_play_pause}>
                             <i class={ if is_playing { "ph ph-pause" } else { "ph ph-play" } }></i>
                         </button>
@@ -397,7 +389,7 @@ pub fn remote_devices_panel() -> Html {
                             <i class="ph ph-skip-forward"></i>
                         </button>
                         }
-                        if device_is_ma(&device.device_type) && device.supports("stop") {
+                        if !in_speaker_row && device_is_ma(&device.device_type) && device.supports("stop") {
                         <button type="button" class="iconbtn" title={i18n_stop.clone()} onclick={{
                             let id = id.clone();
                             Callback::from(move |_: MouseEvent| {
@@ -409,7 +401,7 @@ pub fn remote_devices_panel() -> Html {
                         }
                         }
                         <div class="rd-actions">
-                            if can_send_here {
+                            if can_send_here && !in_speaker_row {
                                 <button type="button" class="rd-play-here" title="Move what's playing on this device over to that one" onclick={on_send_here}>
                                     <i class="ph ph-arrow-square-out mr-1"></i>{ send_here_text }
                                 </button>
@@ -430,7 +422,7 @@ pub fn remote_devices_panel() -> Html {
                             label={i18n_seek.clone()}
                         />
                     }
-                    if ma {
+                    if ma && !in_speaker_row {
                         if let Some(level) = device.volume_level {
                             if grouped && device.supports("group_volume") {
                                 <VolumeControl
@@ -465,26 +457,26 @@ pub fn remote_devices_panel() -> Html {
                  data-density="compact" onclick={stop}>
                 <div class="nc-header">
                     <h3 class="nc-h-title">{ &i18n_other_devices }</h3>
-                    if *ma_enabled {
-                        <button type="button" class="rd-play-here" onclick={open_speakers}>
-                            <i class="ph ph-speaker-high mr-1"></i>{ &i18n_speakers }
-                        </button>
-                    }
                     <div class="nc-h-spacer"></div>
                     <button type="button" class="nc-h-btn" title="Close" onclick={close.clone()}>
                         <i class="ph ph-arrow-line-right"></i>
                     </button>
                 </div>
                 <div class="nc-body">
-                    if other_devices.is_empty() && ma_devices.is_empty() {
+                    if !*ma_enabled && other_devices.is_empty() && ma_devices.is_empty() {
                         <div class="nc-empty">
                             <span class="nc-empty-ico"><i class="ph ph-broadcast"></i></span>
                             <div class="nc-empty-t">{ &i18n_no_other_devices }</div>
                             <div class="nc-empty-s">{ &i18n_no_devices_description }</div>
                         </div>
                     } else {
-                        { for ma_devices.iter().copied().map(|device| render_device(device)) }
-                        { for other_devices.iter().copied().map(|device| render_device(device)) }
+                        { for ma_devices.iter().copied().filter(|d| !ma_players.contains(&d.device_id)).map(|d| render_device(d, false)) }
+                        { for other_devices.iter().copied().map(|d| render_device(d, false)) }
+                    }
+                    if open && *ma_enabled {
+                        <crate::components::music_assistant::SpeakerControls playback_rows={
+                            ma_devices.iter().map(|d| (d.device_id.clone(), render_device(d, true))).collect::<std::collections::HashMap<_, _>>()
+                        } />
                     }
                 </div>
             </div>

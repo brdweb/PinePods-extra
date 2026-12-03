@@ -702,8 +702,8 @@ pub fn ma_now_playing_bar() -> Html {
         Callback::from(move |_: MouseEvent| {
             ma_dispatch.reduce_mut(|s| {
                 s.pending_episode = None;
-                s.picker_open = true;
             });
+            Dispatch::<NowPlayingState>::global().reduce_mut(|s| s.panel_open = true);
         })
     };
     let members = device.group_members.clone().unwrap_or_default();
@@ -984,12 +984,7 @@ pub fn music_assistant_host() -> Html {
             || ()
         });
     }
-    let (ma, _) = use_store::<MusicAssistantState>();
-    html! {
-        if ma.enabled {
-            <SpeakerPicker />
-        }
-    }
+    html! {}
 }
 
 /// Keeps `MusicAssistantState::focus` on the player that started last.
@@ -1056,9 +1051,9 @@ fn send_episode(
     }
     Dispatch::<MusicAssistantState>::global().reduce_mut(|s| {
         s.focus = PlaybackFocus::Speaker(device_id);
-        s.picker_open = false;
         s.pending_episode = None;
     });
+    Dispatch::<NowPlayingState>::global().reduce_mut(|s| s.panel_open = false);
     run_http(player_id, "play_episode", args, failure, true);
 }
 
@@ -1101,29 +1096,19 @@ async fn resolve_speaker_start(episode_id: i32, is_youtube: bool) -> SpeakerReso
     }
 }
 
-#[function_component(SpeakerPicker)]
-fn speaker_picker() -> Html {
+#[derive(Properties, PartialEq)]
+pub struct SpeakerControlsProps {
+    pub playback_rows: std::collections::HashMap<String, Html>,
+}
+
+#[function_component(SpeakerControls)]
+pub fn speaker_controls(props: &SpeakerControlsProps) -> Html {
     let (i18n, _) = use_translation();
-    let (ma, ma_dispatch) = use_store::<MusicAssistantState>();
+    let (ma, _) = use_store::<MusicAssistantState>();
     let (ui, _) = use_store::<UIState>();
     let selected = use_state(HashSet::<String>::new);
     let prompt = use_state(|| None::<ResumePrompt>);
     let fetching = use_state(|| false);
-    let open = ma.picker_open;
-
-    let close = {
-        let ma_dispatch = ma_dispatch.clone();
-        let prompt = prompt.clone();
-        Callback::from(move |_: MouseEvent| {
-            prompt.set(None);
-            ma_dispatch.reduce_mut(|s| {
-                s.picker_open = false;
-                s.pending_episode = None;
-            });
-        })
-    };
-    let stop = Callback::from(|e: MouseEvent| e.stop_propagation());
-
     let failure = i18n.t("music_assistant.command_failed").to_string();
     let nothing = i18n.t("music_assistant.nothing_to_play").to_string();
     let offline_here = i18n.t("music_assistant.offline_here").to_string();
@@ -1319,17 +1304,7 @@ fn speaker_picker() -> Html {
 
     html! {
         <>
-            <div class={classes!("nc-scrim", open.then_some("is-open"))} onclick={close.clone()}></div>
-            <div class={classes!("nc-panel", "nc-form-drawer", "ma-picker", open.then_some("is-open"))}
-                 data-density="compact" onclick={stop}>
-                <div class="nc-header">
-                    <h3 class="nc-h-title">{ i18n.t("music_assistant.speaker_picker") }</h3>
-                    <div class="nc-h-spacer"></div>
-                    <button type="button" class="nc-h-btn" title={i18n.t("music_assistant.close").to_string()} onclick={close}>
-                        <i class="ph ph-arrow-line-right"></i>
-                    </button>
-                </div>
-                <div class="nc-body">
+            <section aria-label={i18n.t("music_assistant.speakers").to_string()}>
                     { resume_prompt }
                     if !ma.connected {
                         <div class="ma-note">{ i18n.t("music_assistant.not_connected") }</div>
@@ -1502,6 +1477,7 @@ fn speaker_picker() -> Html {
                                         </span>
                                     </label>
                                 </div>
+                                { props.playback_rows.get(&player.device_id).cloned().unwrap_or_default() }
                                 if let Some(label) = member_of_group.clone() {
                                     <span class="rd-track">{ label }</span>
                                 }
@@ -1583,8 +1559,7 @@ fn speaker_picker() -> Html {
                             { i18n.t("music_assistant.group") }
                         </button>
                     </div>
-                </div>
-            </div>
+            </section>
         </>
     }
 }
