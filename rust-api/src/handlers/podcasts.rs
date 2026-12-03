@@ -3894,8 +3894,10 @@ pub async fn get_podpeople_discover(
         _ => return Err(AppError::bad_request("Invalid discover kind")),
     };
 
-    let people_url = std::env::var("PEOPLE_API_URL")
-        .unwrap_or_else(|_| "https://people.pinepods.online".to_string());
+    if !state.config.api.people_enabled {
+        return Ok(Json(if path == "stats" { serde_json::json!({}) } else { serde_json::json!([]) }));
+    }
+    let people_url = crate::config::people_api_url();
 
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(10))
@@ -4334,13 +4336,13 @@ pub async fn proxy_search(
     if !is_valid {
         return Err(AppError::unauthorized("Invalid API key"));
     }
+    require_search(&state)?;
 
     if params.query.trim().is_empty() {
         return Err(AppError::bad_request("Enter something to search for"));
     }
 
-    let search_api_url = std::env::var("SEARCH_API_URL")
-        .unwrap_or_else(|_| "https://search.pinepods.online/api/search".to_string());
+    let search_api_url = crate::config::search_api_url();
 
     // Forward params via reqwest's query builder so encoding is handled for us.
     let mut query_params: Vec<(&str, String)> = vec![
@@ -4370,6 +4372,15 @@ pub async fn proxy_search(
     Ok(Json(body))
 }
 
+/// `SEARCH_ENABLED=false`: refuse before calling anything.
+fn require_search(state: &AppState) -> Result<(), AppError> {
+    if state.config.api.search_enabled {
+        Ok(())
+    } else {
+        Err(AppError::service_unavailable("Search is turned off on this server".to_string()))
+    }
+}
+
 /// The search service didn't answer: a 503 naming it, so clients can say so.
 fn search_unreachable(url: &str, e: reqwest::Error) -> AppError {
     tracing::warn!("Search service {} unreachable: {}", url, e);
@@ -4393,9 +4404,7 @@ fn service_host(url: &str) -> String {
 // convention ends in "/api/search" (e.g. https://search.pinepods.online/api/search).
 // Lets discovery calls (trending/categories) reuse the same internal host config.
 pub fn search_service_url(endpoint: &str) -> String {
-    let base = std::env::var("SEARCH_API_URL")
-        .unwrap_or_else(|_| "https://search.pinepods.online/api/search".to_string());
-    base.replace("/api/search", endpoint)
+    crate::config::search_api_url().replace("/api/search", endpoint)
 }
 
 #[derive(Deserialize, Debug, utoipa::IntoParams)]
@@ -4437,6 +4446,7 @@ pub async fn proxy_trending(
     if !is_valid {
         return Err(AppError::unauthorized("Invalid API key"));
     }
+    require_search(&state)?;
 
     let url = search_service_url("/api/trending");
 
@@ -4511,6 +4521,7 @@ pub async fn proxy_episodes(
     if !state.db_pool.verify_api_key(&api_key).await? {
         return Err(AppError::unauthorized("Invalid API key"));
     }
+    require_search(&state)?;
 
     let feeds: Vec<&str> = params
         .feeds
@@ -4570,6 +4581,7 @@ pub async fn proxy_categories(
     if !is_valid {
         return Err(AppError::unauthorized("Invalid API key"));
     }
+    require_search(&state)?;
 
     let url = search_service_url("/api/categories");
 

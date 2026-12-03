@@ -1589,7 +1589,12 @@ class _PinepodsPodcastDetailsState extends State<PinepodsPodcastDetails> {
   Future<void> _addPeople() async {
     final podcastId = _peoplePodcastId;
     if (podcastId == null) return;
-    final added = await showAddPeopleSheet(context, podcastId: podcastId);
+    final added = await showAddPeopleSheet(
+      context,
+      podcastId: podcastId,
+      current: _credits.people,
+      onRemoved: (_) => _loadPeople(podcastId),
+    );
     if (added != null && mounted) await _loadPeople(podcastId);
   }
 
