@@ -319,11 +319,27 @@ async fn run_transcribe_task(
 pub struct TaskSpawner {
     task_manager: Arc<TaskManager>,
     db_pool: DatabasePool,
+    /// A public demo: refuse downloads and AI work, however they are started.
+    demo: bool,
 }
 
 impl TaskSpawner {
     pub fn new(task_manager: Arc<TaskManager>, db_pool: DatabasePool) -> Self {
-        Self { task_manager, db_pool }
+        Self { task_manager, db_pool, demo: false }
+    }
+
+    /// Refuse downloads and AI work (`DEMO_MODE`).
+    pub fn with_demo(mut self, demo: bool) -> Self {
+        self.demo = demo;
+        self
+    }
+
+    fn refuse_on_demo(&self) -> AppResult<()> {
+        if self.demo {
+            Err(crate::error::AppError::forbidden(crate::services::demo::DISABLED_MESSAGE))
+        } else {
+            Ok(())
+        }
     }
 
     pub fn db_pool(&self) -> &DatabasePool {
@@ -438,6 +454,7 @@ impl TaskSpawner {
         user_id: i32,
         media_option_id: Option<String>,
     ) -> AppResult<String> {
+        self.refuse_on_demo()?;
         let db_pool = self.db_pool.clone();
         
         // Create task with episode_id as item_id for frontend compatibility
@@ -806,6 +823,7 @@ impl TaskSpawner {
     /// Manually (re-)run silence detection for a single episode as a tracked background task.
     /// `force` re-analyzes even if the episode was already processed.
     pub async fn spawn_detect_silence(&self, episode_id: i32, user_id: i32, force: bool) -> AppResult<String> {
+        self.refuse_on_demo()?;
         let db_pool = self.db_pool.clone();
         self.spawn_simple_task(
             "detect_silence".to_string(),
@@ -826,6 +844,7 @@ impl TaskSpawner {
     /// progress (streamed from the AI sidecar) so the queue shows a moving percentage rather than
     /// sitting on "pending" for a long episode.
     pub async fn spawn_transcribe_episode(&self, episode_id: i32, user_id: i32, force: bool) -> AppResult<String> {
+        self.refuse_on_demo()?;
         let task_id = self
             .task_manager
             .create_task_with_item_id("transcribe_episode".to_string(), user_id, Some(episode_id))
@@ -841,6 +860,7 @@ impl TaskSpawner {
     /// they run one at a time so a batch doesn't load the AI sidecar with parallel Whisper jobs.
     /// Batches wait behind each other.
     pub async fn spawn_bulk_transcribe(&self, episode_ids: Vec<i32>, user_id: i32, force: bool) -> AppResult<Vec<String>> {
+        self.refuse_on_demo()?;
         static BULK_TRANSCRIBE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
         let mut jobs = Vec::with_capacity(episode_ids.len());
@@ -872,6 +892,7 @@ impl TaskSpawner {
     /// Detect ads for a single episode as a tracked background task, reporting live progress
     /// (streamed from the AI sidecar's detection windows). Transcribes first if needed (#790).
     pub async fn spawn_detect_ads(&self, episode_id: i32, user_id: i32, force: bool) -> AppResult<String> {
+        self.refuse_on_demo()?;
         use std::sync::atomic::{AtomicU32, Ordering};
         use std::time::Duration;
 
@@ -932,6 +953,7 @@ impl TaskSpawner {
 
     /// Pull a model into the AI sidecar as a tracked background task, reporting download progress.
     pub async fn spawn_pull_model(&self, spec: crate::services::ai_client::PullSpec, user_id: i32) -> AppResult<String> {
+        self.refuse_on_demo()?;
         use std::sync::atomic::{AtomicU32, Ordering};
         use std::time::Duration;
 
@@ -993,6 +1015,7 @@ impl TaskSpawner {
     }
 
     pub async fn spawn_download_youtube_video(&self, video_id: i32, user_id: i32) -> AppResult<String> {
+        self.refuse_on_demo()?;
         self.spawn_task(
             "download_video".to_string(),
             user_id,
@@ -1079,6 +1102,7 @@ impl TaskSpawner {
     }
 
     pub async fn spawn_download_all_podcast_episodes(&self, podcast_id: i32, user_id: i32) -> AppResult<String> {
+        self.refuse_on_demo()?;
         // Create the task first
         let task_id = self.task_manager.create_task("download_all_episodes".to_string(), user_id).await?;
         let task_manager = self.task_manager.clone();
@@ -1226,6 +1250,7 @@ impl TaskSpawner {
     }
 
     pub async fn spawn_download_all_youtube_videos(&self, channel_id: i32, user_id: i32) -> AppResult<String> {
+        self.refuse_on_demo()?;
         self.spawn_task(
             "download_all_videos".to_string(),
             user_id,
