@@ -25,6 +25,7 @@ pub(crate) mod music_assistant;
 pub(crate) mod remote_devices;
 pub(crate) mod oauth_callback;
 pub(crate) mod restore_overlay;
+pub(crate) mod demo_banner;
 pub(crate) mod safehtml;
 pub(crate) mod virtual_list;
 pub(crate) mod value4value;
