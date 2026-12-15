@@ -80,6 +80,70 @@ void main() {
     },
   );
 
+  testWidgets('a speaker offers next episode and a sleep timer, and shows the running one', (tester) async {
+    final relay = _Relay();
+    Map<String, dynamic> speaker(String id, String name, List<String> extra, [Map<String, dynamic>? timer]) => {
+          'device_id': 'ma:7:$id',
+          'device_type': 'music_assistant',
+          'device_name': name,
+          'episode_id': 9,
+          'title': 'The sound of the forest',
+          'playing': true,
+          'capabilities': ['play', 'pause', ...extra],
+          'sleep_timer': ?timer,
+        };
+    final soon = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 20 * 60 - 30;
+    final devices = remoteDevicesFromFrame({
+      'ma_devices': [
+        speaker('kitchen', 'Kitchen', ['next', 'sleep_timer'], {'mode': 'minutes', 'ends_at': soon}),
+        speaker('den', 'Den', ['sleep_timer'], {'mode': 'episodes', 'left': 2}),
+        speaker('old', 'Old relay', []),
+      ],
+    }, 'phone');
+    expect(devices.last.sleepTimer, isNull);
+    when(() => relay.devices).thenReturn(ValueNotifier(devices));
+    when(() => relay.lastCommandError).thenReturn(ValueNotifier(null));
+    when(() => relay.hasLocalPlayback).thenReturn(false);
+    when(() => relay.sendCommand(any(), any(), any())).thenReturn('test-command');
+    GlobalServices.initialize(
+      pinepodsAudioService: _Audio(),
+      pinepodsService: _PinePods(),
+      nowPlayingService: relay,
+    );
+    await tester.binding.setSurfaceSize(const Size(390, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(appBar: AppBar(actions: const [RemoteDevicesButton()])),
+      ),
+    );
+    await tester.tap(find.byTooltip('Other devices'));
+    await tester.pumpAndSettle();
+
+    // Only speakers that advertise an action get its control.
+    expect(find.byTooltip('Next episode'), findsOneWidget);
+    expect(find.byTooltip('Sleep Timer'), findsNWidgets(2));
+    expect(find.text('Sleep Timer: 20 minutes'), findsOneWidget);
+    expect(find.text('Sleep Timer: 2 episodes left'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Next episode'));
+    verify(() => relay.sendCommand('ma:7:kitchen', 'next', any())).called(1);
+
+    await tester.tap(find.byTooltip('Sleep Timer').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('30 minutes'));
+    await tester.pumpAndSettle();
+    verify(() => relay.sendCommand('ma:7:kitchen', 'sleep_timer', {'mode': 'minutes', 'minutes': 30})).called(1);
+
+    await tester.tap(find.byTooltip('Sleep Timer').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Off'));
+    await tester.pumpAndSettle();
+    verify(() => relay.sendCommand('ma:7:den', 'sleep_timer', {'mode': 'off'})).called(1);
+  });
+
   testWidgets('a long speaker list scrolls below the status bar', (
     tester,
   ) async {

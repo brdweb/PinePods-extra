@@ -26,6 +26,40 @@ import 'package:pinepods_mobile/services/pinepods/pinepods_service.dart';
 import 'package:pinepods_mobile/l10n/L.dart';
 
 /// Mirror of the server's `NowPlayingSnapshot` (see rust-api models.rs).
+/// A sleep timer running on a Music Assistant speaker. The server runs it, so
+/// it carries on after this app closes.
+class RemoteSleepTimer {
+  const RemoteSleepTimer({required this.mode, this.endsAt, this.left});
+
+  /// `minutes`, `end_of_episode` or `episodes`.
+  final String mode;
+
+  /// Unix seconds at which a `minutes` timer pauses the speaker.
+  final int? endsAt;
+
+  /// Episodes still to play in `episodes` mode.
+  final int? left;
+
+  /// Whole minutes until a `minutes` timer fires, rounded up; null in other modes.
+  int? minutesLeft(DateTime now) {
+    final end = endsAt;
+    if (mode != 'minutes' || end == null) return null;
+    final seconds = end - now.millisecondsSinceEpoch ~/ 1000;
+    return seconds <= 0 ? 0 : (seconds / 60).ceil();
+  }
+
+  static RemoteSleepTimer? fromJson(dynamic json) {
+    if (json is! Map) return null;
+    final mode = json['mode'];
+    if (mode is! String || mode.isEmpty || mode == 'off') return null;
+    return RemoteSleepTimer(
+      mode: mode,
+      endsAt: (json['ends_at'] as num?)?.toInt(),
+      left: (json['left'] as num?)?.toInt(),
+    );
+  }
+}
+
 class NowPlayingDevice {
   final String deviceId;
   final String deviceName;
@@ -42,6 +76,9 @@ class NowPlayingDevice {
   final double? volumeLevel;
   final bool muted;
   final bool grouped;
+
+  /// The speaker's running sleep timer; null when none is set.
+  final RemoteSleepTimer? sleepTimer;
 
   /// Actions the device says it applies. Empty: it predates the `capabilities`
   /// connect parameter, so it handles [legacyActions].
@@ -74,6 +111,7 @@ class NowPlayingDevice {
     this.volumeLevel,
     this.muted = false,
     this.grouped = false,
+    this.sleepTimer,
     this.capabilities = const [],
   });
 
@@ -102,6 +140,7 @@ class NowPlayingDevice {
       volumeLevel: (json['volume_level'] as num?)?.toDouble(),
       muted: json['volume_muted'] == true,
       grouped: (json['group_members'] as List?)?.isNotEmpty ?? false,
+      sleepTimer: RemoteSleepTimer.fromJson(json['sleep_timer']),
       capabilities:
           (json['capabilities'] as List?)?.whereType<String>().toList() ??
               const [],

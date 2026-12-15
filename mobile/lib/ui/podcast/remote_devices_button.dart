@@ -386,12 +386,19 @@ class _DeviceRow extends StatelessWidget {
                       const {'seconds': 30},
                     ),
                   ),
+                if (device.supports('next'))
+                  IconButton(
+                    tooltip: L.of(context)!.speakerNext,
+                    icon: const Icon(PhosphorIconsRegular.skipForward),
+                    onPressed: () => service.sendCommand(device.deviceId, 'next'),
+                  ),
                 if (device.supports('stop'))
                   IconButton(
                     tooltip: L.of(context)!.speakerStop,
                     icon: const Icon(PhosphorIconsRegular.stop),
                     onPressed: () => service.sendCommand(device.deviceId, 'stop'),
                   ),
+                if (device.supports('sleep_timer')) _sleepTimerButton(context),
                 if (canSend) _sendHereButton(context, label),
                 TextButton.icon(
                   icon: const Icon(PhosphorIconsRegular.playCircle, size: 18),
@@ -403,9 +410,52 @@ class _DeviceRow extends StatelessWidget {
                 ),
               ],
             ),
+            if (device.sleepTimer != null)
+              Text(
+                '${L.of(context)!.sleep_timer_label}: ${_sleepTimerText(context, device.sleepTimer!)}',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).textTheme.bodySmall?.color,
+                ),
+              ),
           ],
         ],
       ),
+    );
+  }
+
+  /// What the running timer is waiting for.
+  String _sleepTimerText(BuildContext context, RemoteSleepTimer timer) {
+    final l10n = L.of(context)!;
+    final minutes = timer.minutesLeft(DateTime.now());
+    if (minutes != null) return l10n.sleep_minute_label('$minutes');
+    final left = timer.left;
+    if (timer.mode == 'episodes' && left != null) return l10n.speakerSleepEpisodesLeft(left);
+    return l10n.sleep_episode_label;
+  }
+
+  /// The speaker's sleep timer. The server runs it, so the choices are sent as
+  /// `sleep_timer` commands instead of being timed on this phone.
+  Widget _sleepTimerButton(BuildContext context) {
+    final l10n = L.of(context)!;
+    return PopupMenuButton<Map<String, dynamic>>(
+      tooltip: l10n.sleep_timer_label,
+      icon: Icon(device.sleepTimer == null ? PhosphorIconsRegular.moon : PhosphorIconsFill.moon),
+      onSelected: (args) => service.sendCommand(device.deviceId, 'sleep_timer', args),
+      itemBuilder: (context) => [
+        PopupMenuItem(value: const {'mode': 'off'}, child: Text(l10n.sleep_off_label)),
+        for (final minutes in const [15, 30, 45, 60])
+          PopupMenuItem(
+            value: {'mode': 'minutes', 'minutes': minutes},
+            child: Text(l10n.sleep_minute_label('$minutes')),
+          ),
+        PopupMenuItem(value: const {'mode': 'end_of_episode'}, child: Text(l10n.sleep_episode_label)),
+        for (final episodes in const [2, 3])
+          PopupMenuItem(
+            value: {'mode': 'episodes', 'episodes': episodes},
+            child: Text(l10n.speakerSleepEpisodes(episodes)),
+          ),
+      ],
     );
   }
 
