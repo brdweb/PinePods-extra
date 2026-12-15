@@ -1,6 +1,6 @@
 # Music Assistant output
 
-PinePods can play episodes on [Music Assistant](https://www.music-assistant.io/) (MA) players and groups. The bridge is opt-in, per user, and off until that user saves an enabled configuration. Open **Other devices** on web or mobile to play on a speaker or group. Both drawers support volume, mute, seeking, next episode and the speaker's sleep timer ([on mobile](mobile-ma-sleep-timer.png)). The web drawer also provides group management. Configure the bridge once in PinePods web settings for the account used on both clients.
+PinePods can play episodes on [Music Assistant](https://www.music-assistant.io/) (MA) players and groups. The bridge is opt-in, per user, and off until that user saves an enabled configuration. Open **Other devices** on web or mobile to play on a speaker or group. Both drawers support volume, mute, seeking, next episode and the speaker's sleep timer ([on mobile](mobile-ma-sleep-timer.png)). Both also manage groups: the web drawer with checkboxes across the list, mobile from the link button on a speaker's row ([dialog](mobile-ma-groups.png)), which lists the speakers Music Assistant says can join it. Configure the bridge once in PinePods web settings for the account used on both clients.
 
 Music Assistant 2.10.x is the tested server. The live transport is MA's WebSocket (`ws://host:8095/ws`). MA also accepts JSON-RPC `POST /api` with `Authorization: Bearer <token>`; PinePods does not call that path.
 

@@ -17,6 +17,25 @@
     }
   },
   "speakerStartOver": "Start over",
+  "speakerGroup": "Group speakers",
+  "speakerGroupTitle": "Play together with {name}",
+  "@speakerGroupTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "speakerGroupNone": "No other speaker can be grouped with this one.",
+  "speakerInGroup": "This speaker is in the {group} group. Change the group from that speaker.",
+  "@speakerInGroup": {
+    "placeholders": {
+      "group": {
+        "type": "String"
+      }
+    }
+  },
+  "speakerUngroup": "Ungroup",
   "speakerSleepEpisodes": "After {count} episodes",
   "@speakerSleepEpisodes": {
     "placeholders": {

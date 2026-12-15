@@ -95,7 +95,7 @@ void main() {
     final soon = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 20 * 60 - 30;
     final devices = remoteDevicesFromFrame({
       'ma_devices': [
-        speaker('kitchen', 'Kitchen', ['next', 'sleep_timer'], {'mode': 'minutes', 'ends_at': soon}),
+        speaker('kitchen', 'Kitchen', ['next', 'sleep_timer', 'group_many'], {'mode': 'minutes', 'ends_at': soon}),
         speaker('den', 'Den', ['sleep_timer'], {'mode': 'episodes', 'left': 2}),
         speaker('old', 'Old relay', []),
       ],
@@ -124,6 +124,7 @@ void main() {
 
     // Only speakers that advertise an action get its control.
     expect(find.byTooltip('Next episode'), findsOneWidget);
+    expect(find.byTooltip('Group speakers'), findsOneWidget);
     expect(find.byTooltip('Sleep Timer'), findsNWidgets(2));
     expect(find.text('Sleep Timer: 20 minutes'), findsOneWidget);
     expect(find.text('Sleep Timer: 2 episodes left'), findsOneWidget);

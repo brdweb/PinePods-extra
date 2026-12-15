@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:pinepods_mobile/services/global_services.dart';
 import 'package:pinepods_mobile/services/nowplaying/nowplaying_service.dart';
 import 'package:pinepods_mobile/ui/icons/phosphor_icons.dart';
+import 'package:pinepods_mobile/ui/podcast/speaker_group_dialog.dart';
 import 'package:pinepods_mobile/l10n/L.dart';
 
 String _fmtTime(double secs) {
@@ -345,6 +346,17 @@ class _DeviceRow extends StatelessWidget {
                   ],
                 ),
               ),
+              if (device.supports('group_many'))
+                IconButton(
+                  tooltip: L.of(context)!.speakerGroup,
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(
+                    PhosphorIconsRegular.linkSimple,
+                    size: 18,
+                    color: device.grouped ? Theme.of(context).colorScheme.primary : null,
+                  ),
+                  onPressed: () => showSpeakerGroupDialog(context, device.deviceId),
+                ),
               Text(
                 !hasEpisode
                     ? 'idle'
