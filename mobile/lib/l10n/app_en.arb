@@ -7,6 +7,23 @@
   "speakerVolume": "Speaker volume",
   "speakerSeek": "Playback position",
   "speakerStop": "Stop playback",
+  "speakerNext": "Next episode",
+  "speakerSleepEpisodes": "After {count} episodes",
+  "@speakerSleepEpisodes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "speakerSleepEpisodesLeft": "{count, plural, =1{1 episode left} other{{count} episodes left}}",
+  "@speakerSleepEpisodesLeft": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "library": "Library",
   "@library": {
     "description": "Library tab label"
