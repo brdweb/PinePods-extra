@@ -8,6 +8,7 @@ import 'package:pinepods_mobile/entities/pinepods_episode.dart';
 import 'package:pinepods_mobile/entities/chapter.dart';
 import 'package:pinepods_mobile/entities/person.dart';
 import 'package:pinepods_mobile/entities/transcript.dart';
+import 'package:pinepods_mobile/services/podcast/feed_transcript.dart';
 import 'package:pinepods_mobile/services/audio/audio_player_service.dart';
 import 'package:pinepods_mobile/services/nowplaying/nowplaying_service.dart';
 import 'package:pinepods_mobile/services/offline/offline_action_queue.dart';
@@ -1198,54 +1199,7 @@ class PinepodsAudioService {
         }
       }
       
-      // Extract transcript data
-      final transcriptsData = podcast2Data['transcripts'] as List<dynamic>?;
-      if (transcriptsData != null) {
-        try {
-          transcriptUrls = transcriptsData.map((transcriptData) {
-            TranscriptFormat format = TranscriptFormat.unsupported;
-            
-            // Determine format from URL, mime_type, or type field
-            final url = transcriptData['url'] ?? '';
-            final mimeType = transcriptData['mime_type'] ?? '';
-            final type = transcriptData['type'] ?? '';
-            
-            // Processing transcript
-            
-            if (url.toLowerCase().contains('.json') || 
-                mimeType.toLowerCase().contains('json') || 
-                type.toLowerCase().contains('json')) {
-              format = TranscriptFormat.json;
-              // Detected JSON transcript
-            } else if (url.toLowerCase().contains('.srt') || 
-                       mimeType.toLowerCase().contains('srt') || 
-                       type.toLowerCase().contains('srt') || 
-                       type.toLowerCase().contains('subrip') ||
-                       url.toLowerCase().contains('subrip')) {
-              format = TranscriptFormat.subrip;
-              // Detected SubRip transcript
-            } else if (url.toLowerCase().contains('transcript') || 
-                       mimeType.toLowerCase().contains('html') || 
-                       type.toLowerCase().contains('html')) {
-              format = TranscriptFormat.html;
-              // Detected HTML transcript
-            } else {
-              log.warning('Transcript format not recognized: mimeType=$mimeType, type=$type');
-            }
-            
-            return TranscriptUrl(
-              url: url,
-              type: format,
-              language: transcriptData['language'] ?? transcriptData['lang'] ?? 'en',
-              rel: transcriptData['rel'],
-            );
-          }).toList();
-          
-          log.info('Loaded ${transcriptUrls.length} transcript URLs from podcast 2.0 data');
-        } catch (e) {
-          log.warning('Error parsing transcripts from podcast 2.0 data: $e');
-        }
-      }
+      transcriptUrls = feedTranscriptUrls(podcast2Data);
     }
 
     return Episode(

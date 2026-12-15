@@ -7,9 +7,12 @@ import 'package:pinepods_mobile/l10n/L.dart';
 import 'package:pinepods_mobile/services/global_services.dart';
 import 'package:pinepods_mobile/services/nowplaying/nowplaying_service.dart';
 import 'package:pinepods_mobile/services/pinepods/pinepods_service.dart';
+import 'package:pinepods_mobile/services/podcast/feed_transcript.dart';
+import 'package:pinepods_mobile/services/podcast/podcast_service.dart';
 import 'package:pinepods_mobile/services/value4value/value4value_api.dart';
 import 'package:pinepods_mobile/ui/icons/phosphor_icons.dart';
 import 'package:pinepods_mobile/ui/widgets/soft_ui.dart';
+import 'package:provider/provider.dart';
 
 /// The chapters and transcript of the episode a speaker is playing.
 typedef SpeakerEpisodeContent = ({List<Chapter> chapters, List<TranscriptCue> cues});
@@ -45,11 +48,25 @@ List<Chapter> speakerChapters(Map<String, dynamic>? podcast2Data) {
   ];
 }
 
+/// The transcript to show: the one the server has [stored], else the one the
+/// episode's feed links to, as the phone's own player does. A feed transcript
+/// that cannot be loaded leaves none, without losing the chapters.
+Future<List<TranscriptCue>> speakerCues(
+    List<TranscriptCue> stored, PodcastService podcasts, Map<String, dynamic>? podcast2Data) async {
+  if (stored.isNotEmpty) return stored;
+  try {
+    return await loadFeedTranscriptCues(podcasts, feedTranscriptUrls(podcast2Data));
+  } catch (_) {
+    return const [];
+  }
+}
+
 /// Opens the sheet for the speaker with relay id [deviceId].
 Future<void> showSpeakerEpisodeSheet(BuildContext context, NowPlayingService service, String deviceId) async {
   final userId = valueSessionOf(context)?.userId;
   final api = GlobalServices.pinepodsService;
   if (userId == null || api == null) return;
+  final podcasts = Provider.of<PodcastService>(context, listen: false);
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -62,8 +79,8 @@ Future<void> showSpeakerEpisodeSheet(BuildContext context, NowPlayingService ser
         deviceId: deviceId,
         loader: (episodeId) async {
           final data = await api.fetchPodcasting2Data(episodeId, userId);
-          final transcript = await api.getEpisodeTranscript(episodeId, userId);
-          return (chapters: speakerChapters(data), cues: transcript?.cues ?? const <TranscriptCue>[]);
+          final stored = (await api.getEpisodeTranscript(episodeId, userId))?.cues ?? const <TranscriptCue>[];
+          return (chapters: speakerChapters(data), cues: await speakerCues(stored, podcasts, data));
         },
       ),
     ),
@@ -174,20 +191,22 @@ class _SpeakerEpisodeViewState extends State<SpeakerEpisodeView> {
     return d.inHours > 0 ? '${d.inHours}:${m.toString().padLeft(2, '0')}:$s' : '$m:$s';
   }
 
-  Widget _row({Key? key, required double start, required String text, required bool current}) {
+  /// A line to tap. An untimed one ([timed] false) shows no time and seeks nowhere.
+  Widget _row({Key? key, required double start, required String text, required bool current, bool timed = true}) {
     final theme = Theme.of(context);
     return InkWell(
       key: key,
-      onTap: () => _seek(start),
+      onTap: timed ? () => _seek(start) : null,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SizedBox(
-              width: 60,
-              child: Text(_time(start), style: theme.textTheme.bodySmall!.copyWith(color: theme.hintColor)),
-            ),
+            if (timed)
+              SizedBox(
+                width: 60,
+                child: Text(_time(start), style: theme.textTheme.bodySmall!.copyWith(color: theme.hintColor)),
+              ),
             Expanded(
               child: Text(
                 text,
@@ -225,6 +244,7 @@ class _SpeakerEpisodeViewState extends State<SpeakerEpisodeView> {
 
   Widget _transcript(List<TranscriptCue> cues) {
     if (cues.isEmpty) return _empty(L.of(context)!.no_transcript_available);
+    final timed = cuesAreTimed(cues);
     return Stack(
       children: [
         // Scrolling by hand stops the follow, so a line can be read in peace.
@@ -238,14 +258,15 @@ class _SpeakerEpisodeViewState extends State<SpeakerEpisodeView> {
             padding: const EdgeInsets.only(bottom: 72),
             itemCount: cues.length,
             itemBuilder: (context, index) => _row(
-              key: index == _cue ? _currentCue : null,
+              key: timed && index == _cue ? _currentCue : null,
               start: cues[index].start,
               text: cues[index].text,
-              current: index == _cue,
+              current: timed && index == _cue,
+              timed: timed,
             ),
           ),
         ),
-        if (!_follow)
+        if (timed && !_follow)
           Positioned(
             bottom: 16,
             left: 0,
