@@ -72,6 +72,9 @@ class PinepodsAudioService {
   /// Public getters used by the now-playing reporter.
   int? get currentEpisodeId => _currentEpisodeId;
   int? get currentPodcastId => _currentPodcastId;
+
+  /// The playlist the current episode was started from, if any.
+  int? get currentPlaylistId => _currentPlaylistId;
   bool get isYoutube => _isYoutube;
 
   /// Episode object for the current play, so a media-version change can restart it.

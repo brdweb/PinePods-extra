@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:pinepods_mobile/entities/pinepods_episode.dart';
 import 'package:pinepods_mobile/services/global_services.dart';
 import 'package:pinepods_mobile/services/nowplaying/nowplaying_service.dart';
+import 'package:pinepods_mobile/services/value4value/value4value_api.dart';
 import 'package:pinepods_mobile/ui/podcast/remote_devices_button.dart';
 import 'package:pinepods_mobile/ui/icons/phosphor_icons.dart';
 import 'package:pinepods_mobile/l10n/L.dart';
@@ -284,11 +285,23 @@ class _EpisodeContextMenuState extends State<EpisodeContextMenu> {
               rootContext,
               episodeId: episode.episodeId,
               isYoutube: episode.isYoutube,
+              savedPositionSec: (episode.listenDuration ?? 0).toDouble(),
+              completed: episode.completed,
+              startSkip: () => _startSkip(rootContext),
             );
           },
         );
       },
     );
+  }
+
+  /// The podcast's intro skip, where "start over" begins on a speaker.
+  Future<int> _startSkip(BuildContext context) async {
+    final podcastId = episode.podcastId;
+    final userId = valueSessionOf(context)?.userId;
+    final api = GlobalServices.pinepodsService;
+    if (podcastId == null || userId == null || api == null) return 0;
+    return (await api.getPlayEpisodeDetails(userId, podcastId, episode.isYoutube)).startSkip;
   }
 
   Widget _buildMenuOption(

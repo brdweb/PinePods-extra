@@ -144,6 +144,91 @@ void main() {
     verify(() => relay.sendCommand('ma:7:den', 'sleep_timer', {'mode': 'off'})).called(1);
   });
 
+  test('a speaker is asked to resume only from a real position in an unfinished episode', () {
+    expect(speakerStart(savedSec: 600, completed: false, startSkip: 30), (resumeSec: 600.0, startSec: 30.0));
+    // A saved position inside the intro resumes after it.
+    expect(speakerStart(savedSec: 10, completed: false, startSkip: 30), (resumeSec: 30.0, startSec: 30.0));
+    expect(speakerStart(savedSec: 600, completed: true, startSkip: 30), (resumeSec: null, startSec: 30.0));
+    expect(speakerStart(savedSec: 3, completed: false, startSkip: 0), (resumeSec: null, startSec: 0.0));
+    expect(speakerStart(savedSec: double.nan, completed: false, startSkip: -4), (resumeSec: null, startSec: 0.0));
+  });
+
+  test('a speaker gets the playlist only for the episode loaded on this phone', () {
+    int? playlist(String target, int episode) =>
+        speakerPlaylist(targetDeviceId: target, episodeId: episode, localEpisodeId: 9, localPlaylistId: 4);
+    expect(playlist('ma:7:kitchen', 9), 4);
+    expect(playlist('ma:7:kitchen', 10), isNull);
+    expect(playlist('browser', 9), isNull);
+  });
+
+  testWidgets('playing on a speaker asks resume or start over; another client is not asked', (tester) async {
+    final relay = _Relay();
+    final devices = remoteDevicesFromFrame({
+      'devices': [
+        {'device_id': 'browser', 'device_type': 'web', 'device_name': 'Desktop browser'},
+      ],
+      'ma_devices': [
+        {
+          'device_id': 'ma:7:kitchen',
+          'device_type': 'music_assistant',
+          'device_name': 'Kitchen',
+          'capabilities': ['play_episode'],
+        },
+      ],
+    }, 'phone');
+    when(() => relay.devices).thenReturn(ValueNotifier(devices));
+    GlobalServices.initialize(
+      pinepodsAudioService: _Audio(),
+      pinepodsService: _PinePods(),
+      nowPlayingService: relay,
+    );
+    late BuildContext context;
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Builder(builder: (c) {
+          context = c;
+          return const Scaffold();
+        }),
+      ),
+    );
+
+    Future<void> playOn(String device, {double saved = 0, bool completed = false, String? choose}) async {
+      showPlayOnDevicePicker(
+        context,
+        episodeId: 9,
+        isYoutube: false,
+        savedPositionSec: saved,
+        completed: completed,
+        startSkip: () async => 30,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(device));
+      await tester.pumpAndSettle();
+      if (choose != null) {
+        await tester.tap(find.text(choose));
+        await tester.pumpAndSettle();
+      }
+    }
+
+    // Resuming leaves the position to the server, which has the newest one.
+    await playOn('Kitchen', saved: 754, choose: 'Resume at 12:34');
+    verify(() => relay.playOnDevice('ma:7:kitchen', 9, false, positionSec: null)).called(1);
+
+    await playOn('Kitchen', saved: 754, choose: 'Start over');
+    verify(() => relay.playOnDevice('ma:7:kitchen', 9, false, positionSec: 30)).called(1);
+
+    // Nothing to resume: no question, and it starts after the intro.
+    await playOn('Kitchen', saved: 754, completed: true);
+    expect(find.text('Start over'), findsNothing);
+    verify(() => relay.playOnDevice('ma:7:kitchen', 9, false, positionSec: 30)).called(1);
+
+    await playOn('Desktop browser', saved: 754);
+    expect(find.text('Start over'), findsNothing);
+    verify(() => relay.playOnDevice('browser', 9, false, positionSec: null)).called(1);
+  });
+
   testWidgets('a long speaker list scrolls below the status bar', (
     tester,
   ) async {

@@ -26,6 +26,34 @@ import 'package:pinepods_mobile/services/pinepods/pinepods_service.dart';
 import 'package:pinepods_mobile/l10n/L.dart';
 
 /// Mirror of the server's `NowPlayingSnapshot` (see rust-api models.rs).
+/// Where an episode sent to a speaker should start. [resumeSec] is set only
+/// when there is a real saved position in an unfinished episode, and then the
+/// listener is asked: resume there, or start over at [startSec] (the podcast's
+/// intro skip, or 0). The same rule as the web speaker picker.
+({double? resumeSec, double startSec}) speakerStart({
+  required double savedSec,
+  required bool completed,
+  required int startSkip,
+}) {
+  final start = startSkip < 0 ? 0.0 : startSkip.toDouble();
+  final saved = savedSec.isFinite && savedSec > 0 ? savedSec : 0.0;
+  if (completed || saved < 5) return (resumeSec: null, startSec: start);
+  return (resumeSec: saved > start ? saved : start, startSec: start);
+}
+
+/// The playlist a speaker should carry on with, so its Next follows that
+/// playlist: only when the episode sent is the one loaded here, because that
+/// is the episode the playlist context belongs to. Other clients get none.
+int? speakerPlaylist({
+  required String targetDeviceId,
+  required int episodeId,
+  required int? localEpisodeId,
+  required int? localPlaylistId,
+}) {
+  if (!targetDeviceId.startsWith('ma:') || localEpisodeId != episodeId) return null;
+  return localPlaylistId;
+}
+
 /// A sleep timer running on a Music Assistant speaker. The server runs it, so
 /// it carries on after this app closes.
 class RemoteSleepTimer {
@@ -478,14 +506,23 @@ class NowPlayingService {
     return cmdId;
   }
 
-  /// "Play on ▸": start an episode on another device. With no position the
-  /// target resumes from the server-stored listen position.
-  void playOnDevice(String targetDeviceId, int episodeId, bool isYoutube) {
+  /// "Play on ▸": start an episode on another device. With no [positionSec]
+  /// the target resumes from the server-stored listen position.
+  void playOnDevice(String targetDeviceId, int episodeId, bool isYoutube, {double? positionSec}) {
     sendCommand(targetDeviceId, 'play_episode', {
       'episode_id': episodeId,
       'is_youtube': isYoutube,
+      'position_sec': ?positionSec,
+      'playlist_id': ?_speakerPlaylist(targetDeviceId, episodeId),
     });
   }
+
+  int? _speakerPlaylist(String targetDeviceId, int episodeId) => speakerPlaylist(
+        targetDeviceId: targetDeviceId,
+        episodeId: episodeId,
+        localEpisodeId: _pinepodsAudioService.currentEpisodeId,
+        localPlaylistId: _pinepodsAudioService.currentPlaylistId,
+      );
 
   /// Whether something is loaded here that [sendPlaybackTo] could hand off.
   bool get hasLocalPlayback =>
@@ -508,6 +545,8 @@ class NowPlayingService {
     if (MediaChoiceSession.episodeId == episodeId && MediaChoiceSession.optionId != null) {
       args['media_option_id'] = MediaChoiceSession.optionId;
     }
+    final playlistId = _speakerPlaylist(targetDeviceId, episodeId);
+    if (playlistId != null) args['playlist_id'] = playlistId;
     _pendingHandoffCmdId = sendCommand(targetDeviceId, 'play_episode', args);
     return true;
   }
