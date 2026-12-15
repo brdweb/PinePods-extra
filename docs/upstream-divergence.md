@@ -69,6 +69,15 @@ The maintainer merges their own PRs within a day or two, but outside work has wa
 - Keep fork Music Assistant code in its own files, and keep hooks into shared files (`audio.rs`, `remote_devices.rs`, `episode_layout.rs`, `styles.css`) as small as possible, so syncs stay cheap.
 - Don't offer Podcasting 2.0 or Value4Value upstream until Music Assistant is settled. When it is, open an issue first with the scope, then send Podcasting 2.0 in parts: parse and API, then web, then mobile.
 
+## Plan for the mobile Music Assistant work
+
+Mobile only talks to the bridge, so none of it can go upstream before the bridge does. It follows #1160:
+
+- **If upstream merges the bridge** (#1160 or the split in step 2): send the mobile work as one follow-up, squashed onto upstream `main` on `upstream/music-assistant-mobile`. It holds the mobile speaker list from fork #65 and the mobile pull requests that followed it: #74 (settings page), #75 (next episode and sleep timer), #76 (resume or start over), and any later ones (groups; chapters and transcript follow). #1160's description already offers the speaker list as a follow-up. If the squash is too large to review, split it: the speaker list first, then settings and controls.
+- **If upstream declines the bridge, or step 3 is reached:** the mobile work stays fork-only. Upstream users rely on the out-of-tree provider, which needs no PinePods mobile UI.
+
+The fork reviews this work as several small pull requests. Upstream never sees that split.
+
 ## Rules for upstream pull requests
 
 - Pass the base repository explicitly (`-R madeofpendletonwool/PinePods` for upstream, `-R brdweb/PinePods-extra` for the fork). See `docs/agent-mistakes.md`.
