@@ -11,6 +11,7 @@ import 'package:pinepods_mobile/l10n/L.dart';
 import 'package:pinepods_mobile/services/pinepods/pinepods_service.dart';
 import 'package:pinepods_mobile/ui/settings/episode_refresh.dart';
 import 'package:pinepods_mobile/ui/settings/search_provider.dart';
+import 'package:pinepods_mobile/ui/settings/music_assistant_settings.dart';
 import 'package:pinepods_mobile/ui/settings/value4value_settings.dart';
 import 'package:pinepods_mobile/ui/settings/queue_position_setting.dart';
 import 'package:pinepods_mobile/ui/settings/auto_queue_default_setting.dart';
@@ -237,6 +238,21 @@ class _SettingsState extends State<Settings> {
                     context,
                     MaterialPageRoute(
                       builder: (context) => const BottomBarOrderWidget(),
+                    ),
+                  );
+                },
+              ),
+              SettingsDividerLabel(label: L.of(context)!.ma_title),
+              const Divider(),
+              ListTile(
+                title: Text(L.of(context)!.ma_title),
+                subtitle: Text(L.of(context)!.ma_settings_subtitle),
+                leading: const Icon(PhosphorIconsRegular.speakerHigh),
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => const MusicAssistantSettingsPage(),
                     ),
                   );
                 },
