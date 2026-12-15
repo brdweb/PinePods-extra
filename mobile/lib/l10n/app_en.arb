@@ -721,6 +721,32 @@
   },
   "media_stream_only": "This version is a stream and cannot be saved as a file",
   "media_fell_back": "That source failed. Playing another.",
+  "ma_title": "Music Assistant",
+  "ma_settings_subtitle": "Play episodes on Music Assistant speakers and groups",
+  "ma_description": "Connect this account to a Music Assistant server. Speakers then appear in Other devices, here and in the web app.",
+  "ma_enabled": "Enable Music Assistant",
+  "ma_server_url": "Server URL",
+  "ma_token": "Access token",
+  "ma_token_help": "Long-lived token from Music Assistant, under Settings, then Profile. Leave blank to keep the saved one.",
+  "ma_token_saved": "A token is saved",
+  "ma_clear_token": "Remove saved token",
+  "ma_external_url": "PinePods URL for Music Assistant",
+  "ma_external_url_help": "The address Music Assistant uses to fetch episodes. It has to open this URL itself. If playback starts and stops right away, it cannot reach this address.",
+  "ma_localhost_rejected": "Music Assistant cannot use localhost or a loopback address. Use a LAN or public address for PinePods.",
+  "ma_connected": "Connected",
+  "ma_not_connected": "Not connected yet",
+  "ma_server_version": "Server {version}",
+  "@ma_server_version": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "ma_test": "Test connection",
+  "ma_test_ok": "Connected to Music Assistant.",
+  "ma_save": "Save",
+  "ma_saved": "Music Assistant settings saved.",
   "v4v_title": "Value for Value",
   "v4v_banner": "Payments are real. Nothing is sent until this is on and a daily limit is set.",
   "v4v_enabled": "Send sats",
