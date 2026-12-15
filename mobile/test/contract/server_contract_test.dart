@@ -8,6 +8,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pinepods_mobile/services/music_assistant/music_assistant_api.dart';
 import 'package:pinepods_mobile/services/pinepods/pinepods_service.dart';
 import 'package:pinepods_mobile/ui/pinepods/create_playlist.dart';
 
@@ -248,6 +249,31 @@ void main() {
 
     test('a share link can be created', () async {
       expect(await service.createShareLink(episodes.first), isNotEmpty);
+    });
+
+    test('Music Assistant is off until it is set up, and enabling needs a token', () async {
+      final api = MusicAssistantApi(server: _server!, apiKey: service.apiKey);
+      final unset = await api.getSettings(_userId);
+      expect(unset.enabled, isFalse);
+      expect(unset.hasToken, isFalse);
+      expect(unset.connected, isFalse);
+
+      final probe = await api.testConnection(userId: _userId, serverUrl: '', externalBaseUrl: '', token: '');
+      expect(probe.ok, isFalse);
+
+      Future<MusicAssistantSettingsView> save(bool enabled) => api.saveSettings(
+            userId: _userId,
+            enabled: enabled,
+            serverUrl: 'http://192.168.1.20',
+            externalBaseUrl: 'http://192.168.1.10:8040',
+            token: '',
+            clearToken: false,
+          );
+      await expectLater(save(true), throwsA(isA<MusicAssistantApiException>()));
+      final saved = await save(false);
+      expect(saved.enabled, isFalse);
+      expect(saved.serverUrl, 'http://192.168.1.20:8095');
+      expect(saved.externalBaseUrl, 'http://192.168.1.10:8040');
     });
 
     test('episode search finds the show', () async {
