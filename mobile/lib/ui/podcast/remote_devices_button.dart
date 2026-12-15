@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:pinepods_mobile/services/global_services.dart';
 import 'package:pinepods_mobile/services/nowplaying/nowplaying_service.dart';
 import 'package:pinepods_mobile/ui/icons/phosphor_icons.dart';
+import 'package:pinepods_mobile/ui/podcast/speaker_episode_sheet.dart';
 import 'package:pinepods_mobile/ui/podcast/speaker_group_dialog.dart';
 import 'package:pinepods_mobile/l10n/L.dart';
 
@@ -455,6 +456,12 @@ class _DeviceRow extends StatelessWidget {
                     onPressed: () => service.sendCommand(device.deviceId, 'stop'),
                   ),
                 if (device.supports('sleep_timer')) _sleepTimerButton(context),
+                if (device.deviceType == 'music_assistant')
+                  IconButton(
+                    tooltip: L.of(context)!.speakerChaptersTranscript,
+                    icon: const Icon(PhosphorIconsRegular.listBullets),
+                    onPressed: () => showSpeakerEpisodeSheet(context, service, device.deviceId),
+                  ),
                 if (canSend) _sendHereButton(context, label),
                 TextButton.icon(
                   icon: const Icon(PhosphorIconsRegular.playCircle, size: 18),

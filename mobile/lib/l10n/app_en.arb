@@ -36,6 +36,9 @@
     }
   },
   "speakerUngroup": "Ungroup",
+  "speakerChaptersTranscript": "Chapters and transcript",
+  "speakerNoChapters": "This episode has no chapters.",
+  "speakerNothingPlaying": "Nothing is playing on this speaker.",
   "speakerSleepEpisodes": "After {count} episodes",
   "@speakerSleepEpisodes": {
     "placeholders": {

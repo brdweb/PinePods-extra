@@ -319,4 +319,4 @@ The [PinePods community provider](https://github.com/brdweb/ma-provider-pinepods
 
 ![Other devices on mobile with a browser and a Music Assistant speaker](mobile-ma-other-devices.png)
 
-On mobile, **Play on…** in an episode's menu asks a speaker to [resume or start over](mobile-ma-resume.png) when the episode has a saved position, as the web picker does. Scroll inside **Other devices** to reach more speakers. The heading stays in place. Tap the dimmed area above the sheet to close it. [Long speaker list on Android](mobile-ma-speaker-list.png)
+On mobile, **Play on…** in an episode's menu asks a speaker to [resume or start over](mobile-ma-resume.png) when the episode has a saved position, as the web picker does. A speaker that is playing has a list button that opens its episode's [chapters and transcript](mobile-ma-transcript.png): both follow the speaker, and tapping a chapter or a line seeks it. Scroll inside **Other devices** to reach more speakers. The heading stays in place. Tap the dimmed area above the sheet to close it. [Long speaker list on Android](mobile-ma-speaker-list.png)
