@@ -125,6 +125,7 @@ void main() {
     // Only speakers that advertise an action get its control.
     expect(find.byTooltip('Next episode'), findsOneWidget);
     expect(find.byTooltip('Group speakers'), findsOneWidget);
+    expect(find.byTooltip('Chapters and transcript'), findsNWidgets(3));
     expect(find.byTooltip('Sleep Timer'), findsNWidgets(2));
     expect(find.text('Sleep Timer: 20 minutes'), findsOneWidget);
     expect(find.text('Sleep Timer: 2 episodes left'), findsOneWidget);
