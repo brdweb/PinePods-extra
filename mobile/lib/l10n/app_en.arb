@@ -8,6 +8,15 @@
   "speakerSeek": "Playback position",
   "speakerStop": "Stop playback",
   "speakerNext": "Next episode",
+  "speakerResumeAt": "Resume at {time}",
+  "@speakerResumeAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "speakerStartOver": "Start over",
   "speakerSleepEpisodes": "After {count} episodes",
   "@speakerSleepEpisodes": {
     "placeholders": {

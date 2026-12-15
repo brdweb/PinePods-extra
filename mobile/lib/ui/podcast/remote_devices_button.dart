@@ -47,10 +47,18 @@ String _deviceLabel(NowPlayingDevice device) => device.deviceName.isNotEmpty
 
 /// "Play on ▸": pick another device and start [episodeId] there (it resumes
 /// from the server-stored position). No-op when the service isn't available.
+///
+/// A Music Assistant speaker is told where to start. With a saved position
+/// ([savedPositionSec], unfinished) the listener chooses between resuming and
+/// starting over; otherwise it starts at the podcast's intro skip, which
+/// [startSkip] looks up.
 Future<void> showPlayOnDevicePicker(
   BuildContext context, {
   required int episodeId,
   required bool isYoutube,
+  double savedPositionSec = 0,
+  bool completed = false,
+  Future<int> Function()? startSkip,
 }) async {
   final service = GlobalServices.nowPlayingService;
   if (service == null) return;
@@ -69,9 +77,45 @@ Future<void> showPlayOnDevicePicker(
     ),
   );
   if (target == null) return;
-  service.playOnDevice(target.deviceId, episodeId, isYoutube);
+  double? positionSec;
+  if (target.deviceType == 'music_assistant') {
+    var skip = 0;
+    try {
+      skip = await startSkip?.call() ?? 0;
+    } catch (_) {}
+    final start = speakerStart(savedSec: savedPositionSec, completed: completed, startSkip: skip);
+    positionSec = start.startSec;
+    final resumeSec = start.resumeSec;
+    if (resumeSec != null) {
+      if (!context.mounted) return;
+      final resume = await _askResume(context, resumeSec);
+      if (resume == null) return;
+      // Resuming sends no position: the server knows the newest one.
+      if (resume) positionSec = null;
+    }
+  }
+  service.playOnDevice(target.deviceId, episodeId, isYoutube, positionSec: positionSec);
   messenger?.showSnackBar(
     SnackBar(content: Text(L.current.playing_on_device(_deviceLabel(target)))),
+  );
+}
+
+/// True to resume at [resumeSec], false to start over, null when dismissed.
+Future<bool?> _askResume(BuildContext context, double resumeSec) {
+  return showDialog<bool>(
+    context: context,
+    builder: (context) => SimpleDialog(
+      children: [
+        SimpleDialogOption(
+          onPressed: () => Navigator.of(context).pop(true),
+          child: Text(L.of(context)!.speakerResumeAt(_fmtTime(resumeSec))),
+        ),
+        SimpleDialogOption(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: Text(L.of(context)!.speakerStartOver),
+        ),
+      ],
+    ),
   );
 }
 
