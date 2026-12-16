@@ -25,8 +25,8 @@ import 'package:pinepods_mobile/entities/podcasting2_tags.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:pinepods_mobile/ui/pinepods/alternate_media_picker.dart';
 import 'package:pinepods_mobile/services/pinepods/pinepods_service.dart';
+import 'package:pinepods_mobile/services/podcast/feed_transcript.dart';
 import 'package:pinepods_mobile/services/podcast/podcast_service.dart';
-import 'package:pinepods_mobile/entities/transcript.dart';
 import 'package:pinepods_mobile/ui/icons/phosphor_icons.dart';
 import 'package:pinepods_mobile/ui/pinepods/podcast_nav.dart';
 import 'package:pinepods_mobile/ui/podcast/person_avatar.dart';
@@ -1212,25 +1212,9 @@ class _TranscriptListState extends State<_TranscriptList> {
   }
 
   Future<void> _loadFeedTranscript() async {
-    final urls = widget.episode.transcriptUrls;
-    if (urls.isEmpty) {
-      setState(() => _failed = true);
-      return;
-    }
-    // Timed formats first; HTML has no timings.
-    final url = urls.firstWhere((u) => u.type != TranscriptFormat.html, orElse: () => urls.first);
     try {
-      final transcript =
-          await Provider.of<PodcastService>(context, listen: false).loadTranscriptByUrl(transcriptUrl: url);
-      final cues = [
-        for (final s in transcript.subtitles)
-          if ((s.data ?? '').trim().isNotEmpty)
-            TranscriptCue(
-              start: s.start.inMilliseconds / 1000,
-              end: (s.end ?? s.start).inMilliseconds / 1000,
-              text: _plainText(s.data!),
-            ),
-      ];
+      final cues = await loadFeedTranscriptCues(
+          Provider.of<PodcastService>(context, listen: false), widget.episode.transcriptUrls);
       if (!mounted) return;
       setState(() {
         _cues = cues;
@@ -1242,12 +1226,6 @@ class _TranscriptListState extends State<_TranscriptList> {
       if (mounted) setState(() => _failed = true);
     }
   }
-
-  static String _plainText(String data) => data
-      .replaceAll('{{HTMLFULL}}', '')
-      .replaceAll(RegExp(r'<[^>]*>'), ' ')
-      .replaceAll(RegExp(r'\s+'), ' ')
-      .trim();
 
   void _onPosition(Duration position, {bool jump = false}) {
     final cues = _cues;
