@@ -141,6 +141,48 @@ async fn videos_ytdlp_cannot_read_are_skipped_without_failing_the_channel() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_members_only_video_alone_does_not_fail_the_channel() {
+    let app = TestApp::new().await;
+    let user = app.user("watcher").await;
+    let channel = app.youtube_channel("membersonly").video(1, 2);
+    app.publish_channel(&channel);
+    let pod = app.subscribe_channel(&user, &channel, 30).await;
+
+    let channel = channel.video(2, 0);
+    app.publish_channel(&channel);
+    app.hide_video(&channel.video_id(2));
+    app.refresh().await;
+    app.refresh().await;
+
+    assert_eq!(app.video_ids(pod).await, vec![channel.video_id(1)]);
+    assert_eq!(failures(&app, pod).await, Some(0));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn youtube_blocking_ytdlp_fails_the_refresh_until_it_lets_up() {
+    let app = TestApp::new().await;
+    let user = app.user("watcher").await;
+    let channel = app.youtube_channel("botcheck").video(1, 2);
+    app.publish_channel(&channel);
+    let pod = app.subscribe_channel(&user, &channel, 30).await;
+
+    let channel = channel.video(2, 0);
+    app.publish_channel(&channel);
+    app.block_video(&channel.video_id(2));
+    app.refresh().await;
+    assert_eq!(failures(&app, pod).await, Some(1));
+    assert_eq!(app.video_ids(pod).await, vec![channel.video_id(1)]);
+
+    // The unchanged feed isn't taken as already read, so the video arrives once YouTube lets up.
+    let _ = std::fs::remove_file(app.env.ytdlp_dir.join("videos").join(format!("{}.blocked", channel.video_id(2))));
+    app.publish_channel(&channel);
+    exec(&app, &format!(r#"UPDATE "Podcasts" SET LastRefreshAttempt = '2000-01-01 00:00:00' WHERE PodcastID = {pod}"#)).await;
+    app.refresh().await;
+    assert_eq!(app.video_ids(pod).await, vec![channel.video_id(1), channel.video_id(2)]);
+    assert_eq!(failures(&app, pod).await, Some(0));
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn the_manual_refresh_streams_new_videos() {
     let app = TestApp::new().await;
     let user = app.user("watcher").await;
@@ -400,3 +442,41 @@ async fn a_channel_url_in_custom_feed_subscribes_to_the_channel() {
     assert_eq!(again["data"]["podcastid"], pod, "{again}");
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn downloading_a_video_lists_it_and_deleting_it_keeps_the_shared_audio() {
+    let app = TestApp::new().await;
+    let user = app.user("watcher").await;
+    let channel = app.youtube_channel("dl").video(1, 1);
+    app.publish_channel(&channel);
+    let pod = app.subscribe_channel(&user, &channel, 30).await;
+    let yt_id = channel.video_id(1);
+    let video = int(&app, &format!(r#"SELECT VideoID FROM "YouTubeVideos" WHERE PodcastID = {pod} AND YouTubeVideoID = '{yt_id}'"#))
+        .await
+        .unwrap();
+    // The refresh keeps every video's audio on disk for streaming; stand in for that copy.
+    let dir = crate::harness::files::data_dir().join("downloads").join("youtube");
+    std::fs::create_dir_all(&dir).unwrap();
+    let audio = dir.join(format!("{yt_id}.mp3"));
+    std::fs::write(&audio, crate::harness::files::mp3_bytes()).unwrap();
+
+    let rows = format!(r#"SELECT COUNT(*) FROM "DownloadedVideos" WHERE UserID = {} AND VideoID = {video}"#, user.id);
+    let counted = format!(r#"SELECT EpisodesDownloaded FROM "UserStats" WHERE UserID = {}"#, user.id);
+    app.post("/api/data/download_podcast")
+        .key(&user)
+        .json(&json!({ "episode_id": video, "user_id": user.id, "is_youtube": true }))
+        .send()
+        .await
+        .assert_ok();
+    eventually("the download is recorded", || async { (int(&app, &rows).await == Some(1)).then_some(()) }).await;
+    assert_eq!(int(&app, &counted).await, Some(1));
+
+    app.post("/api/data/delete_episode")
+        .key(&user)
+        .json(&json!({ "episode_id": video, "user_id": user.id, "is_youtube": true }))
+        .send()
+        .await
+        .assert_ok();
+    assert_eq!(int(&app, &rows).await, Some(0));
+    assert_eq!(int(&app, &counted).await, Some(0));
+    assert!(audio.exists(), "the audio other subscribers stream from stays");
+}

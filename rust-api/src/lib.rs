@@ -119,7 +119,8 @@ pub fn create_app(state: AppState) -> Router {
         // Routes/services that intentionally stay out of the API spec
         .route("/api/placeholder/{width}/{height}", get(handlers::proxy::placeholder_image))
         .merge(gpodder::router())
-        .nest_service("/api/local-media", ServeDir::new(paths::local_media_dir()))
+        // Artwork only: images can't send a key, but audio goes through the authenticated stream.
+        .nest_service("/api/local-media/_artwork", ServeDir::new(format!("{}/_artwork", paths::local_media_dir())))
         // Raw spec for tooling/docs builds, plus the interactive Scalar UI at /api/docs
         .route("/api/openapi.json", get(move || {
             let spec = spec.clone();
@@ -130,6 +131,7 @@ pub fn create_app(state: AppState) -> Router {
         .layer(axum::middleware::from_fn_with_state(state.clone(), services::demo::guard))
         // Episode ids of merged copies point at the episode they became.
         .layer(axum::middleware::from_fn_with_state(state.clone(), services::episode_aliases::follow_merged_episodes))
+        .layer(axum::middleware::from_fn(contain_api_responses))
         // Middleware stack
         .layer(
             ServiceBuilder::new()
@@ -152,6 +154,25 @@ pub fn create_app(state: AppState) -> Router {
                 .layer(axum::extract::DefaultBodyLimit::max(2 * 1024 * 1024 * 1024)) // 2GB limit for massive backup files
         )
         .with_state(state)
+}
+
+/// The API shares an origin with the web app, whose API key lives in localStorage. Nothing served
+/// from here (proxied images, media, artwork) may run script if a browser opens it directly.
+async fn contain_api_responses(request: axum::extract::Request, next: axum::middleware::Next) -> axum::response::Response {
+    use axum::http::{header, HeaderValue};
+    // The only two routes that are pages with their own scripts.
+    let path = request.uri().path();
+    let is_page = path.starts_with("/api/docs") || path == "/api/auth/callback";
+    let mut response = next.run(request).await;
+    let headers = response.headers_mut();
+    headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    if !is_page {
+        headers.insert(
+            header::CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static("sandbox allow-downloads; script-src 'none'; object-src 'none'"),
+        );
+    }
+    response
 }
 
 /// The request URI for logs, with the values of credential-like query parameters (websockets
@@ -192,6 +213,10 @@ fn create_data_routes() -> OpenApiRouter<AppState> {
         // Search service and Podping (admin)
         .routes(routes!(handlers::update_services::get_update_services))
         .routes(routes!(handlers::update_services::set_podping))
+        // Private networks and host names the server may fetch from (admin)
+        .routes(routes!(handlers::trusted_networks::list_trusted_networks, handlers::trusted_networks::add_trusted_network))
+        .routes(routes!(handlers::trusted_networks::remove_trusted_network))
+        .routes(routes!(handlers::trusted_networks::check_trusted_url))
         // Durable in-app notifications (Activity center messages)
         .routes(routes!(handlers::notifications::list_notifications))
         .routes(routes!(handlers::notifications::mark_notification_read))
@@ -374,6 +399,7 @@ fn create_data_routes() -> OpenApiRouter<AppState> {
         .routes(routes!(handlers::podcasts::youtube_episodes))
         .routes(routes!(handlers::podcasts::remove_youtube_channel))
         .routes(routes!(handlers::podcasts::stream_episode))
+        .routes(routes!(handlers::podcasts::stream_transcript))
         .routes(routes!(handlers::podcasts::get_rss_key))
         .routes(routes!(handlers::podcasts::mark_episode_uncompleted))
         .routes(routes!(handlers::settings::set_theme))
@@ -481,6 +507,7 @@ fn create_data_routes() -> OpenApiRouter<AppState> {
         .routes(routes!(handlers::settings::get_ad_skip_auto_activate))
         .routes(routes!(handlers::settings::get_ai_settings, handlers::settings::update_ai_settings))
         .routes(routes!(handlers::settings::set_ai_enabled))
+        .routes(routes!(handlers::settings::set_ai_auto_defaults))
         .routes(routes!(handlers::settings::get_ytdlp_settings, handlers::settings::update_ytdlp_settings))
         .routes(routes!(handlers::settings::trigger_ytdlp_update))
         .routes(routes!(handlers::settings::get_ai_models))
@@ -575,6 +602,7 @@ fn create_sync_routes() -> OpenApiRouter<AppState> {
     use handlers::sync_settings as s;
     OpenApiRouter::new()
         .routes(routes!(s::get_server, s::put_server))
+        .routes(routes!(s::put_pinepods_feeds))
         .routes(routes!(s::list_app_passwords, s::create_app_password))
         .routes(routes!(s::revoke_app_password))
         .routes(routes!(s::dismiss_notice))

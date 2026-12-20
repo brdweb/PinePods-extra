@@ -594,7 +594,7 @@ impl DatabasePool {
 
     // Mark episode as uncompleted - matches Python mark_episode_uncompleted function
     pub async fn mark_episode_uncompleted(&self, episode_id: i32, user_id: i32, is_youtube: bool, origin: crate::services::sync::SyncOrigin) -> AppResult<()> {
-        let log = !is_youtube && crate::services::sync::events::should_log(self, user_id, origin).await;
+        let log = crate::services::sync::events::should_log(self, user_id, origin).await;
         dialect_match!(self, {
             pg(pool) => {
                 let mut transaction = q::begin(pool).await?;
@@ -622,7 +622,11 @@ impl DatabasePool {
                         .await?;
                 }
                 if log {
-                    q::pick(crate::services::sync::events::episode_pg, crate::services::sync::events::episode_lite)(self, &mut transaction, user_id, episode_id, crate::services::sync::events::EpisodeEvent::New).await;
+                    use crate::services::sync::events;
+                    q::pick(events::episode_pg, events::episode_lite)(
+                        self, &mut transaction, user_id, episode_id, is_youtube, events::EpisodeEvent::New,
+                    )
+                    .await;
                 }
                 
                 transaction.commit().await?;
@@ -654,7 +658,9 @@ impl DatabasePool {
                         .await?;
                 }
                 if log {
-                    crate::services::sync::events::episode_mysql(self, &mut transaction, user_id, episode_id, crate::services::sync::events::EpisodeEvent::New).await;
+                    use crate::services::sync::events;
+                    let event = events::EpisodeEvent::New;
+                    events::episode_mysql(self, &mut transaction, user_id, episode_id, is_youtube, event).await;
                 }
                 
                 transaction.commit().await?;
@@ -1218,9 +1224,8 @@ impl DatabasePool {
             warn!("Refusing to fetch chapters from unsafe URL {}: {}", chapters_url, reason);
             return Err(AppError::bad_request(format!("Refused to fetch chapters URL: {}", reason)));
         }
-        let client = reqwest::Client::builder()
+        let client = crate::services::url_guard::guarded_client()
             .timeout(std::time::Duration::from_secs(5))
-            .redirect(crate::services::url_guard::guarded_redirect_policy())
             .build()?;
         
         let mut request = client.get(chapters_url)
@@ -1229,11 +1234,8 @@ impl DatabasePool {
             .header("Accept-Language", "en-US,en;q=0.9")
             .header("Referer", feed_url);
         
-        // Use same auth for chapters if it's from the same domain
-        if chapters_url.starts_with(feed_url) {
-            if let Some((user, pass)) = crate::services::http::feed_credentials(username, password) {
-                request = request.basic_auth(user, Some(pass));
-            }
+        if let Some((user, pass)) = crate::services::http::feed_credentials_for(chapters_url, feed_url, username, password) {
+            request = request.basic_auth(user, Some(pass));
         }
         
         let response = request.send().await?;

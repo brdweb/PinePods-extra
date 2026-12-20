@@ -6,17 +6,17 @@ Personal or machine-specific notes never go in tracked files. Claude Code auto-l
 
 ## Project
 
-This repository is a fork of [madeofpendletonwool/PinePods](https://github.com/madeofpendletonwool/PinePods) (GPL-3.0). Pull requests here target `main`. PinePods is a self-hosted podcast server (Postgres, MySQL/MariaDB or SQLite; Valkey or Redis is optional). Package manifests are version 0.9.2.
+This repository is a fork of [madeofpendletonwool/PinePods](https://github.com/madeofpendletonwool/PinePods) (GPL-3.0). Pull requests here target `main`. PinePods is a self-hosted podcast server (Postgres, MySQL/MariaDB or SQLite; Valkey or Redis is optional). Package manifests are version 0.9.3.
 
 - `rust-api/` — Rust 2021 Axum API (`pinepods-api`, `rust-version` 1.99). `Cargo.lock` is committed. Schema SQL is `database_functions/`, applied by `startup/setup_database_new.py`. A new SQLite database starts from the generated `database_functions/sqlite_baseline.sql`; a migration that is not in the baseline runs on SQLite only when it is registered with `sqlite=True` and handles `db_type == "sqlite"`. Code outside `database/` reaches all three backends through `dialect_match!`, whose `pg` arm also runs on SQLite.
 - `web/` — Yew frontend, Trunk, feature `server_build`. The Tauri shell is `web/src-tauri/`.
-- `mobile/` — Flutter app. CI pins Flutter 3.47.9. Mobile lists Music Assistant speakers through the existing now-playing relay.
+- `mobile/` — Flutter app. CI pins Flutter 3.50.3. Mobile lists Music Assistant speakers through the existing now-playing relay.
 
 This fork adds Podcasting 2.0 on web and mobile (`docs/podcasting2-api.md`) and Music Assistant output on web and mobile (`docs/music-assistant.md`). Native provider episodes support playback speed in Music Assistant. The web UI hides speed while it is following a Music Assistant speaker. Features are contributed upstream later as separate squashed pull requests. Those upstream pull requests must not include `AGENTS.md`, `CLAUDE.md`, `docs/agent-mistakes.md`, `docs/upstream-divergence.md`, or the `.gitignore` lines for `AGENTS.local.md` and `CLAUDE.local.md`.
 
 ## Commands
 
-**API tests.** `.github/workflows/rust-api-tests.yml`, on pull requests that change `rust-api/**`, `database_functions/**`, `startup/setup_database_new.py`, `mobile/lib/services/pinepods/**`, `mobile/lib/entities/**`, `mobile/test/contract/**`, or that workflow. Stable Rust, Python from uv (the version in `uv.lock`, through `.github/actions/setup-uv`), one job per database (Postgres, MariaDB, SQLite). The backup tests run the real dump tools, so they need `postgresql-client-17` (from the PGDG repository, matching the server) and `mariadb-client`; the AI tests need `ffmpeg`. Each job then runs the ignored `mobile_contract` tests, which drive the mobile app's API client (Flutter 3.47.9, `flutter pub get` in `mobile/`) against the server. Comments are the working directory. CI does not run `cargo fmt` or `cargo clippy`. Without `PINEPODS_TEST_EXTERNAL_SERVICES`, `scripts/integration-tests.sh` starts Postgres, MariaDB, and Valkey (`rust-api/tests/README.md`); `--db postgres` and `--db postgresql` are the same backend.
+**API tests.** `.github/workflows/rust-api-tests.yml`, on pull requests that change `rust-api/**`, `database_functions/**`, `startup/setup_database_new.py`, `mobile/lib/services/pinepods/**`, `mobile/lib/entities/**`, `mobile/test/contract/**`, or that workflow. Stable Rust, Python from uv (the version in `uv.lock`, through `.github/actions/setup-uv`), one job per database (Postgres, MariaDB, SQLite). The backup tests run the real dump tools, so they need `postgresql-client-17` (from the PGDG repository, matching the server) and `mariadb-client`; the AI tests need `ffmpeg`. Each job then runs the ignored `mobile_contract` tests, which drive the mobile app's API client (Flutter 3.50.3, `flutter pub get` in `mobile/`) against the server. Comments are the working directory. CI does not run `cargo fmt` or `cargo clippy`. Without `PINEPODS_TEST_EXTERNAL_SERVICES`, `scripts/integration-tests.sh` starts Postgres, MariaDB, and Valkey (`rust-api/tests/README.md`); `--db postgres` and `--db postgresql` are the same backend.
 
 ```sh
 # repo root
@@ -41,7 +41,7 @@ cargo run --quiet -- --dump-openapi openapi.json
 npx -y @redocly/cli@latest lint --config rust-api/redocly.yaml rust-api/openapi.json
 ```
 
-**Web tests.** `.github/workflows/ci.yaml` job `frontend-tests`, every pull request to `main`. Rust 1.99, `rustup target add wasm32-unknown-unknown`, then `cargo binstall wasm-pack -y`. In `web/`:
+**Web tests.** `.github/workflows/ci.yaml` job `frontend-tests`, every pull request to `main`. Rust 1.100, `rustup target add wasm32-unknown-unknown`, then `cargo binstall wasm-pack -y`. In `web/`:
 
 ```sh
 RUSTFLAGS="--cfg=web_sys_unstable_apis" wasm-pack test --node -- --features server_build
@@ -79,7 +79,7 @@ cargo build --release
 
 Release-only `.github/workflows/build-tauri-clients.yml` is not a pull-request check. On Unix, in `web/`: `RUSTFLAGS="--cfg=web_sys_unstable_apis --cfg getrandom_backend=\"wasm_js\"" trunk build --features server_build` (`web/Trunk.toml` sets `release = true`), then `cargo tauri build` in `web/src-tauri`. Windows runs `powershell -ExecutionPolicy Bypass -File .\build.ps1` in `web/` instead of that `trunk` line. `web/dev-info.md` documents `trunk serve --open`. CI does not run it.
 
-**Mobile tests.** `.github/workflows/mobile-tests.yml`, pull requests that change `mobile/**` or that workflow. Flutter 3.47.9. In `mobile/`:
+**Mobile tests.** `.github/workflows/mobile-tests.yml`, pull requests that change `mobile/**` or that workflow. Flutter 3.50.3. In `mobile/`:
 
 ```sh
 flutter pub get

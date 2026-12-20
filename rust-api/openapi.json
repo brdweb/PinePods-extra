@@ -6,7 +6,7 @@
     "license": {
       "name": "GPL-3.0-or-later"
     },
-    "version": "0.9.2"
+    "version": "0.9.3"
   },
   "servers": [
     {
@@ -726,6 +726,48 @@
         ]
       }
     },
+    "/api/data/ai_auto_defaults": {
+      "post": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Auto-transcribe / auto-detect ads on every podcast, on top of per-podcast opt-ins (admin)",
+        "operationId": "set_ai_auto_defaults",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiAutoDefaultsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutoDefaults"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key"
+          },
+          "403": {
+            "description": "Admin access required"
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
     "/api/data/ai_enabled": {
       "post": {
         "tags": [
@@ -928,7 +970,7 @@
         "tags": [
           "settings"
         ],
-        "summary": "Whether the optional AI sidecar is available",
+        "summary": "Which AI features (sidecar, transcription and ad-detection backends) are available",
         "operationId": "ai_status",
         "responses": {
           "200": {
@@ -1257,7 +1299,7 @@
         "tags": [
           "settings"
         ],
-        "summary": "Queue transcriptions for several episodes (AI sidecar)",
+        "summary": "Queue transcriptions for several episodes",
         "operationId": "bulk_transcribe_episodes",
         "requestBody": {
           "content": {
@@ -2664,7 +2706,7 @@
         "tags": [
           "settings"
         ],
-        "summary": "Detect ads for an episode (AI sidecar)",
+        "summary": "Detect ads for an episode (remote LLM or AI sidecar)",
         "operationId": "detect_ads",
         "requestBody": {
           "content": {
@@ -6576,12 +6618,17 @@
         },
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Where to sign in and where to poll for the result",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/NextcloudLoginFlow"
+                }
               }
             }
+          },
+          "400": {
+            "description": "The address didn't answer like a Nextcloud server"
           },
           "401": {
             "description": "Invalid or missing API key"
@@ -11405,6 +11452,73 @@
         ]
       }
     },
+    "/api/data/stream_transcript/{episode_id}": {
+      "get": {
+        "tags": [
+          "podcasts"
+        ],
+        "summary": "Generated transcript as SRT, authorised by an RSS or API key",
+        "operationId": "stream_transcript",
+        "parameters": [
+          {
+            "name": "api_key",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "episode_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The transcript",
+            "content": {
+              "application/x-subrip": {}
+            }
+          },
+          "401": {
+            "description": "Invalid or missing key"
+          },
+          "404": {
+            "description": "No finished transcript for this episode"
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
     "/api/data/toggle_rss_feeds": {
       "post": {
         "tags": [
@@ -11437,7 +11551,7 @@
         "tags": [
           "settings"
         ],
-        "summary": "Transcribe an episode (AI sidecar)",
+        "summary": "Transcribe an episode (AI sidecar or OpenAI-compatible server)",
         "operationId": "transcribe_episode",
         "requestBody": {
           "content": {
@@ -11528,6 +11642,168 @@
           },
           "401": {
             "description": "Invalid or missing API key"
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
+    "/api/data/trusted_networks": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "List trusted networks",
+        "description": "Admin only. Private networks and host names the server fetches feeds, audio and images from although they aren't public.",
+        "operationId": "list_trusted_networks",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrustedNetworks"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key"
+          },
+          "403": {
+            "description": "Not an admin"
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Trust a network or host name",
+        "description": "Admin only. Only non-public space can be trusted (public addresses are always allowed), and never link-local addresses such as cloud metadata services.",
+        "operationId": "add_trusted_network",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddTrustedNetwork"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The stored entry, or why it wasn't added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddTrustedNetworkResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key"
+          },
+          "403": {
+            "description": "Not an admin"
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
+    "/api/data/trusted_networks/check": {
+      "post": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Check whether the server may fetch a URL",
+        "description": "Admin only. Resolves the URL's host and says, for each address, whether the server would fetch from it and why. Nothing is fetched.",
+        "operationId": "check_trusted_url",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckUrl"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckUrlResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key"
+          },
+          "403": {
+            "description": "Not an admin"
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
+    "/api/data/trusted_networks/{id}": {
+      "delete": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Stop trusting a network or host name",
+        "operationId": "remove_trusted_network",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Entry ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Removed",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key"
+          },
+          "403": {
+            "description": "Not an admin"
+          },
+          "404": {
+            "description": "No such entry"
           }
         },
         "security": [
@@ -14915,6 +15191,45 @@
         ]
       }
     },
+    "/api/sync/server/pinepods-feeds": {
+      "put": {
+        "tags": [
+          "sync"
+        ],
+        "summary": "Share every podcast with gpodder apps under its Pinepods feed",
+        "operationId": "put_pinepods_feeds",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetServerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncServerInfo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key"
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
     "/api/sync/stats": {
       "get": {
         "tags": [
@@ -15484,6 +15799,46 @@
           }
         }
       },
+      "AddTrustedNetwork": {
+        "type": "object",
+        "required": [
+          "value"
+        ],
+        "properties": {
+          "value": {
+            "type": "string",
+            "description": "A network (\"192.168.1.0/24\"), an address, a host name (\"nas.lan\"), a wildcard\n(\"*.home.lan\"), or a URL whose host is used."
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "AddTrustedNetworkResult": {
+        "type": "object",
+        "properties": {
+          "entry": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TrustedNetwork"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it wasn't added: empty, invalid, public, not_trustable, too_wide or exists."
+          }
+        }
+      },
       "AddUserRequest": {
         "type": "object",
         "required": [
@@ -15504,6 +15859,74 @@
           },
           "hash_pw": {
             "type": "string"
+          }
+        }
+      },
+      "AddressKind": {
+        "type": "string",
+        "description": "What kind of address an IP is, as far as fetching from it goes.",
+        "enum": [
+          "public",
+          "loopback",
+          "private",
+          "shared",
+          "benchmarking",
+          "unique_local",
+          "link_local",
+          "unspecified",
+          "multicast",
+          "documentation",
+          "reserved"
+        ]
+      },
+      "AddressReport": {
+        "type": "object",
+        "description": "One address a checked URL resolved to.",
+        "required": [
+          "ip",
+          "kind",
+          "verdict"
+        ],
+        "properties": {
+          "ip": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AddressKind"
+          },
+          "block": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The trustable block it's in, e.g. \"192.168.0.0/16\"."
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/Verdict"
+          },
+          "trusted_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The trusted entry that allows it."
+          }
+        }
+      },
+      "AiAutoDefaultsRequest": {
+        "type": "object",
+        "properties": {
+          "auto_transcribe_all": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "auto_detect_ads_all": {
+            "type": [
+              "boolean",
+              "null"
+            ]
           }
         }
       },
@@ -15553,7 +15976,7 @@
       },
       "AiSettingsUpdate": {
         "type": "object",
-        "description": "Update payload from the settings page. `llm_api_key` is only written when `Some(non-empty)`,\nso leaving the field blank preserves the stored key; `clear_api_key` removes it.",
+        "description": "Update payload from the settings page. An API key is only written when `Some(non-empty)`,\nso leaving the field blank preserves the stored key; `clear_api_key` /\n`clear_transcription_api_key` remove it. The `transcription_*` fields keep their stored value\nwhen absent, so older clients don't reset them; `Some(\"\")` clears one.",
         "required": [
           "transcription_model",
           "llm_backend"
@@ -15597,6 +16020,46 @@
               "string",
               "null"
             ]
+          },
+          "transcription_backend": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "transcription_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "transcription_api_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "clear_transcription_api_key": {
+            "type": "boolean"
+          },
+          "transcription_remote_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "transcription_language": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "transcription_chunk_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -15723,6 +16186,22 @@
             "format": "int32"
           },
           "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AutoDefaults": {
+        "type": "object",
+        "description": "Server-wide switches, OR'd with each podcast's own opt-ins (`Podcasts.AutoTranscribe` /\n`AutoAdDetect`). Ad detection still runs only once a transcript exists.",
+        "required": [
+          "auto_transcribe_all",
+          "auto_detect_ads_all"
+        ],
+        "properties": {
+          "auto_transcribe_all": {
+            "type": "boolean"
+          },
+          "auto_detect_ads_all": {
             "type": "boolean"
           }
         }
@@ -16369,6 +16848,37 @@
         "properties": {
           "exists": {
             "type": "boolean"
+          }
+        }
+      },
+      "CheckUrl": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "A feed or media URL, or a bare host name or address."
+          }
+        }
+      },
+      "CheckUrlResult": {
+        "type": "object",
+        "required": [
+          "report",
+          "suggestions"
+        ],
+        "properties": {
+          "report": {
+            "$ref": "#/components/schemas/UrlReport"
+          },
+          "suggestions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Suggestion"
+            },
+            "description": "What could be trusted to allow it."
           }
         }
       },
@@ -18384,6 +18894,7 @@
           "unreachable",
           "server",
           "throttled",
+          "blocked",
           "other"
         ]
       },
@@ -20315,6 +20826,37 @@
           "user_id": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "NextcloudLoginFlow": {
+        "type": "object",
+        "description": "Nextcloud login flow v2: the page the user signs in on and where to poll for the result.",
+        "required": [
+          "poll",
+          "login"
+        ],
+        "properties": {
+          "poll": {
+            "$ref": "#/components/schemas/NextcloudLoginPoll"
+          },
+          "login": {
+            "type": "string"
+          }
+        }
+      },
+      "NextcloudLoginPoll": {
+        "type": "object",
+        "required": [
+          "token",
+          "endpoint"
+        ],
+        "properties": {
+          "token": {
+            "type": "string"
+          },
+          "endpoint": {
+            "type": "string"
           }
         }
       },
@@ -23832,6 +24374,23 @@
           }
         }
       },
+      "Suggestion": {
+        "type": "object",
+        "description": "The entries the settings page offers for a refused address: the address alone, its whole\nblock, and the host name it was reached under.",
+        "required": [
+          "kind",
+          "value"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "\"host\", \"address\" or \"block\"."
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
       "SyncActionEntry": {
         "type": "object",
         "required": [
@@ -23919,7 +24478,8 @@
           "enabled",
           "username",
           "server_url",
-          "server_url_configured"
+          "server_url_configured",
+          "pinepods_feeds"
         ],
         "properties": {
           "enabled": {
@@ -23943,6 +24503,10 @@
               "null"
             ],
             "description": "A notice for the settings page, e.g. `reenter_external`: the external sync server has to\nbe entered again."
+          },
+          "pinepods_feeds": {
+            "type": "boolean",
+            "description": "Apps get every podcast under its Pinepods feed (transcripts, server copies), not only the\nones they can't fetch themselves."
           }
         }
       },
@@ -24639,6 +25203,95 @@
           }
         }
       },
+      "TrustedNetwork": {
+        "type": "object",
+        "description": "One trusted entry, with what it covers spelled out for the settings page.",
+        "required": [
+          "id",
+          "value",
+          "kind"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "value": {
+            "type": "string"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "description": "\"network\", \"host\" or \"host_suffix\"."
+          },
+          "address_kind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AddressKind",
+                "description": "Networks: the kind of space, its first and last address and how many addresses\n(None when too many to count, i.e. IPv6 wider than /65)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "first": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "prefix_len": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "max_prefix_len": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "address_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "TrustedNetworks": {
+        "type": "object",
+        "required": [
+          "entries"
+        ],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrustedNetwork"
+            }
+          }
+        }
+      },
       "Txt": {
         "type": "object",
         "required": [
@@ -25150,6 +25803,38 @@
           }
         }
       },
+      "UrlReport": {
+        "type": "object",
+        "description": "What the guard would do with a URL, without fetching it.",
+        "required": [
+          "allowed",
+          "addresses"
+        ],
+        "properties": {
+          "host": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "allowed": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it couldn't be checked: bad URL or scheme, or the name doesn't resolve."
+          },
+          "addresses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AddressReport"
+            }
+          }
+        }
+      },
       "UserCategoriesResponse": {
         "type": "object",
         "required": [
@@ -25637,6 +26322,16 @@
             ]
           }
         }
+      },
+      "Verdict": {
+        "type": "string",
+        "description": "How the guard treats one address.",
+        "enum": [
+          "public",
+          "trusted",
+          "blocked",
+          "never"
+        ]
       },
       "VerifyAndResetPasswordRequest": {
         "type": "object",

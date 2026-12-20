@@ -32,7 +32,7 @@ use crate::database::dialect::dialect_match;
 use crate::database::DatabasePool;
 use crate::error::{AppError, AppResult};
 use crate::services::podcasting2::{self, RemoteItem, ValueBlock, ValueRecipient, ValueTimeSplit};
-use crate::services::url_guard::{ensure_safe_public_url_async, guarded_redirect_policy};
+use crate::services::url_guard::{ensure_safe_public_url_async, guarded_client};
 use crate::AppState;
 
 /// Podcasting 2.0 boostagram TLV (UTF-8 JSON, hex-encoded on the wire).
@@ -1409,8 +1409,7 @@ pub struct GuardedHttp;
 impl LnurlHttp for GuardedHttp {
     async fn get_text(&self, url: &str) -> Result<String, String> {
         ensure_safe_public_url_async(url).await?;
-        let client = reqwest::Client::builder()
-            .redirect(guarded_redirect_policy())
+        let client = guarded_client()
             .timeout(Duration::from_secs(15))
             .build()
             .map_err(|err| err.to_string())?;

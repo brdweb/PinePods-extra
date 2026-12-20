@@ -1,6 +1,6 @@
 # Where the fork differs from upstream
 
-State on 2026-12-15, after fork PRs #71 and #72 were merged. Upstream is [madeofpendletonwool/PinePods](https://github.com/madeofpendletonwool/PinePods) `main` at 415a46bf (2026-12-05), and the fork contains all of it. This file is fork-only: leave it out of upstream pull requests, like `AGENTS.md`.
+State on 2026-12-20, after the 0.9.3 sync (`sync/upstream-2026-12-20`). Upstream is [madeofpendletonwool/PinePods](https://github.com/madeofpendletonwool/PinePods) `main` at f36caf98 (2026-12-18, release 0.9.3), and the fork contains all of it. This file is fork-only: leave it out of upstream pull requests, like `AGENTS.md`.
 
 Refresh it after each upstream sync, and whenever an upstream pull request from the fork is merged, closed or replaced.
 
@@ -9,7 +9,7 @@ Refresh it after each upstream sync, and whenever an upstream pull request from 
 | Upstream PR | Fork source | State | Notes |
 |---|---|---|---|
 | [#1114](https://github.com/madeofpendletonwool/PinePods/pull/1114) auto-queue (#648) | fork #43, #45, #46 | Merged 2026-11-27 as migration **119** | The fork now uses upstream's 119. Nothing left to reconcile. |
-| [#1160](https://github.com/madeofpendletonwool/PinePods/pull/1160) Music Assistant (#1014) | branch `upstream/music-assistant-1014` | Opened 2026-11-25 as a draft. On 2026-12-03 it was rebased onto upstream 827b92a8, moved to migration **120** (upstream gave 119 to auto-queue) and marked ready for review. | Same bridge as the fork, including the #55 and #61 fixes, without alternate enclosures. It has no mobile UI, native provider or fork-only extras (see below). On 2026-12-15 it is still open, with no maintainer review or comment, and still merges cleanly into upstream 415a46bf. Its branch is based on 827b92a8, before demo mode (#1202), so its Music Assistant routes are not in upstream's demo guard. |
+| [#1160](https://github.com/madeofpendletonwool/PinePods/pull/1160) Music Assistant (#1014) | branch `upstream/music-assistant-1014` | Opened 2026-11-25 as a draft. On 2026-12-03 it was rebased onto upstream 827b92a8, moved to migration **120** (upstream gave 119 to auto-queue) and marked ready for review. | Same bridge as the fork, including the #55 and #61 fixes, without alternate enclosures. It has no mobile UI, native provider or fork-only extras (see below). On 2026-12-20 it is still open, with no maintainer review or comment, and it now conflicts: upstream 0.9.3 used migrations 120-124 (AI transcription backend, AI auto defaults, gpodder PinePods feeds, trusted networks, OIDC subject), so its migration must move to **125**. Its branch is based on 827b92a8, before demo mode (#1202) and before the URL guard's `guarded_client()`, so its Music Assistant routes are not in upstream's demo guard. |
 | [#1189](https://github.com/madeofpendletonwool/PinePods/pull/1189) page tests wait for text | fork #71 | Merged 2026-12-05 | Sync #72 brought it back with no change to `web/src/tests/pages.rs`. Nothing left to reconcile. |
 
 ## Upstream pull requests carried in the fork before upstream merges them
@@ -18,7 +18,7 @@ Upstream merged #1182 (Modernize web dialogs) on 2026-12-03 with the same commit
 
 | Upstream PR | Fork PR | Upstream state | On the next sync |
 |---|---|---|---|
-| [#1108](https://github.com/madeofpendletonwool/PinePods/pull/1108) trusted internal feed hosts | #49 (cherry-pick) | Open, third-party. On 2026-12-15 it conflicts with upstream `main` and has had no commit since 2026-11-11. | A cherry-pick, not a merge. Expect a conflict or a duplicate change when upstream merges it, and a different change if the author rebases it first. |
+| [#1108](https://github.com/madeofpendletonwool/PinePods/pull/1108) trusted internal feed hosts | #49 (cherry-pick), **replaced** at the 0.9.3 sync | Still open, third-party. Superseded by upstream's own Trusted networks (Settings → Admin, migration 123, #1220). | The 0.9.3 sync took upstream's `url_guard.rs` and dropped the cherry-pick. `PINEPODS_FEED_ALLOWED_HOSTS` / `_CIDRS` still work: `ENV_TRUST` in `url_guard.rs` adds them to the trusted entries, read like admin entries, so only private, shared, loopback and unique-local addresses can be trusted. The README and the Music Assistant live rig use them. Nothing left to reconcile if upstream closes #1108. |
 | [#1057](https://github.com/madeofpendletonwool/PinePods/pull/1057) listen address, unix sockets, systemd | #50 (cherry-pick) | Open, third-party. Mergeable; no commit since 2026-11-13. | Same as #1108. Touches `rust-api/src/listener.rs`, `systemd.rs`, `config.rs` and `main.rs`. |
 
 ## Fork-only features (not offered upstream yet)
@@ -29,14 +29,21 @@ Upstream merged #1182 (Modernize web dialogs) on 2026-12-03 with the same commit
 - **Fixes that upstream also needs.**
   - #66: versioned web modules (`startup/version-web-bundle.sh`, nginx caching). Without it, an upgraded server can serve a blank page because of SRI failures in cached browsers.
   - #37: FallbackImage retries the image proxy after `src` changes.
-  - Both are small and independent. Check that upstream hasn't fixed them before sending. On 2026-12-15 upstream still has no `startup/version-web-bundle.sh`.
+  - Both are small and independent. Check that upstream hasn't fixed them before sending. On 2026-12-20 (0.9.3) upstream still has no `startup/version-web-bundle.sh`.
 - **Known gap: demo mode.** Upstream's demo guard (#1202, `DEMO_MODE=true`, off by default) is a list of blocked routes. It doesn't list the fork's Music Assistant routes (`music_assistant/settings`, `music_assistant/test`, `music_assistant/command`), which reach a server the user names. Add them before running the fork as a demo, and to #1160 or its successors when they are rebased.
 - **Fork tooling.** `AGENTS.md`, `CLAUDE.md`, `docs/agent-mistakes.md`, this file, the Android side-by-side test APK workflow, CI skips for iOS and GitHub Pages, and the startup script tests.
+
+## Fork adjustments made at the 0.9.3 sync
+
+- `tokio-tungstenite` moved to 0.30 (upstream's dev dependency), so the Music Assistant client and the tests share one version.
+- Value4Value lookups use upstream's `url_guard::guarded_client()` (connect-time DNS check) instead of the removed public `guarded_redirect_policy`.
+- The alternate-enclosure download loops (`handlers/episodes.rs`, `services/tasks.rs`) use `guarded_client()`, guard every source, and send feed credentials only to the original enclosure on the feed's own site (`feed_credentials_for`). When the guard refused the last source, the episode download handler answers 400, as upstream's `client_download_refuses_an_internal_enclosure` expects.
+- Flutter is 3.50.3 (upstream), also in the fork-only `android-test-apk.yml`.
 
 ## Database migrations
 
 - Fork migrations are 900-902. `RENUMBERED_MIGRATIONS` in `database_functions/migrations.py` maps the fork's old 063-065 onto them.
-- Upstream's highest migration is 119; 117 is unused. Grep every `register_migration` number before picking a new one, because file order is not numeric order.
+- Upstream's highest migration is 124 (0.9.3); 117 is unused. Grep every `register_migration` number before picking a new one, because file order is not numeric order.
 - **If upstream merges Music Assistant under its own number N** (#1160 or a successor), stop registering fork migration 901. Add `"901": ("music_assistant_settings", "N")` to `RENUMBERED_MIGRATIONS` so fork databases record it under upstream's number. First check that upstream's table matches 901, and add any missing columns in a new fork migration.
 
 ## Plan for upstream Music Assistant
@@ -47,7 +54,7 @@ Upstream merged #1182 (Modernize web dialogs) on 2026-12-03 with the same commit
 
 ### Step 2: if #1160 gets no maintainer response by 2026-12-17 (14 days after it was marked ready)
 
-On 2026-12-15 there is still no response. Upstream `main` has not moved since 2026-12-05, so the maintainer may simply be away. Check for activity again on 2026-12-17 before starting.
+The deadline has passed. On 2026-12-20 #1160 still has no response, while the maintainer was active again and released 0.9.3 on 2026-12-18 without touching it. Step 2 is due; it waits for the maintainer's go-ahead. #1160 now conflicts and needs migration 125 (see above), so the split in 2.2 starts from a rebase either way.
 
 The maintainer merges their own PRs within a day or two, but outside work has waited: #1114 took 15 days, and #1108 and #1057 have been open for weeks. Reduce what upstream has to review:
 

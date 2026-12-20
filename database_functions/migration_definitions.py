@@ -8951,6 +8951,200 @@ def migration_119_user_auto_queue_new_podcasts(conn, db_type: str) -> None:
         cursor.close()
 
 
+@register_migration(
+    "120",
+    "ai_transcription_backend",
+    "AISettings: transcription through an OpenAI-compatible /audio/transcriptions endpoint instead of the sidecar",
+    requires=["056"],
+    sqlite=True,
+)
+def migration_120_ai_transcription_backend(conn, db_type: str) -> None:
+    """TranscriptionBackend is 'sidecar' (NULL reads the same) or 'openai'. The 'openai' backend posts
+    audio to TranscriptionUrl + /audio/transcriptions in TranscriptionChunkSeconds pieces, so it works
+    without the pinepods-ai container. TranscriptionApiKey is stored encrypted like LlmApiKey."""
+    columns = [
+        ("TranscriptionBackend", "VARCHAR(20)"),
+        ("TranscriptionUrl", "TEXT"),
+        ("TranscriptionApiKey", "TEXT"),
+        ("TranscriptionRemoteModel", "VARCHAR(255)"),
+        ("TranscriptionLanguage", "VARCHAR(32)"),
+        ("TranscriptionChunkSeconds", "INT"),
+    ]
+    cursor = conn.cursor()
+    try:
+        if db_type == "sqlite":
+            cursor.execute('PRAGMA table_info("AISettings")')
+            existing = {row[1].lower() for row in cursor.fetchall()}
+        for column, sql_type in columns:
+            if db_type == "sqlite":
+                if column.lower() in existing:
+                    continue
+                # SQLite reports a column by its declared name, and its schema is all lowercase.
+                lite_type = "INTEGER" if sql_type == "INT" else "TEXT"
+                cursor.execute(f'ALTER TABLE "AISettings" ADD COLUMN {column.lower()} {lite_type}')
+            elif not _column_exists(cursor, db_type, "AISettings", column):
+                table = '"AISettings"' if db_type == "postgresql" else "AISettings"
+                cursor.execute(f"ALTER TABLE {table} ADD COLUMN {column} {sql_type} NULL")
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        cursor.close()
+
+
+@register_migration(
+    "121",
+    "ai_auto_defaults",
+    "AISettings: auto-transcribe and auto-detect ads on every podcast, on top of the per-podcast opt-ins",
+    requires=["056"],
+    sqlite=True,
+)
+def migration_121_ai_auto_defaults(conn, db_type: str) -> None:
+    """AutoTranscribeAll and AutoAdDetectAll are admin switches OR'd with Podcasts.AutoTranscribe and
+    Podcasts.AutoAdDetect. Ad detection still waits for a transcript. Off by default."""
+    cursor = conn.cursor()
+    try:
+        if db_type == "sqlite":
+            cursor.execute('PRAGMA table_info("AISettings")')
+            existing = {row[1].lower() for row in cursor.fetchall()}
+        for column in ("AutoTranscribeAll", "AutoAdDetectAll"):
+            if db_type == "sqlite":
+                if column.lower() in existing:
+                    continue
+                # SQLite reports a column by its declared name, and its schema is all lowercase.
+                cursor.execute(f'ALTER TABLE "AISettings" ADD COLUMN {column.lower()} BOOLEAN NOT NULL DEFAULT 0')
+            elif not _column_exists(cursor, db_type, "AISettings", column):
+                table = '"AISettings"' if db_type == "postgresql" else "AISettings"
+                cursor.execute(f"ALTER TABLE {table} ADD COLUMN {column} BOOLEAN NOT NULL DEFAULT FALSE")
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        cursor.close()
+
+
+@register_migration(
+    "122",
+    "gpodder_pinepods_feeds",
+    "Users.GpodderPinepodsFeeds: share every podcast with gpodder apps under its Pinepods feed",
+    requires=["001"],
+    sqlite=True,
+)
+def migration_122_gpodder_pinepods_feeds(conn, db_type: str) -> None:
+    """When on, the PinePods gpodder server shares every podcast of the user under its Pinepods
+    feed (transcripts, server copies), not only those apps can't fetch themselves. Off by default."""
+    cursor = conn.cursor()
+    try:
+        if db_type == "sqlite":
+            cursor.execute('PRAGMA table_info("Users")')
+            exists = any(row[1].lower() == "gpodderpinepodsfeeds" for row in cursor.fetchall())
+        else:
+            exists = _column_exists(cursor, db_type, "Users", "GpodderPinepodsFeeds")
+        if not exists:
+            # SQLite reports a column by its declared name, and its schema is all lowercase.
+            table, column, default = {
+                "postgresql": ('"Users"', "GpodderPinepodsFeeds", "FALSE"),
+                "sqlite": ('"Users"', "gpodderpinepodsfeeds", "0"),
+            }.get(db_type, ("Users", "GpodderPinepodsFeeds", "FALSE"))
+            cursor.execute(f"ALTER TABLE {table} ADD COLUMN {column} BOOLEAN NOT NULL DEFAULT {default}")
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        cursor.close()
+
+
+@register_migration(
+    "123",
+    "trusted_networks",
+    "TrustedNetworks: private networks and host names an admin lets the server fetch feeds, audio and images from",
+    requires=["001"],
+    sqlite=True,
+)
+def migration_123_trusted_networks(conn, db_type: str) -> None:
+    """Server-side fetches refuse private, loopback and other non-public addresses. Each row is
+    a network (CIDR) or a host name (exact, or *.suffix) the admin trusts anyway. Empty means
+    nothing private is reachable."""
+    cursor = conn.cursor()
+    try:
+        if db_type == "postgresql":
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS "TrustedNetworks" (
+                    EntryID SERIAL PRIMARY KEY,
+                    Pattern VARCHAR(255) NOT NULL UNIQUE,
+                    Label VARCHAR(255),
+                    CreatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                )
+            """)
+        elif db_type == "sqlite":
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS "TrustedNetworks" (
+                    entryid INTEGER PRIMARY KEY AUTOINCREMENT,
+                    pattern TEXT NOT NULL UNIQUE,
+                    label TEXT,
+                    createdat TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                )
+            """)
+        else:
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS TrustedNetworks (
+                    EntryID INT AUTO_INCREMENT PRIMARY KEY,
+                    Pattern VARCHAR(255) NOT NULL UNIQUE,
+                    Label VARCHAR(255),
+                    CreatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                )
+            """)
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        cursor.close()
+
+
+@register_migration(
+    "124",
+    "users_oidc_subject",
+    "Users.oidc_provider_id/oidc_subject: OIDC logins find the account by the provider's subject, not by email",
+    requires=["001"],
+    sqlite=True,
+)
+def migration_124_users_oidc_subject(conn, db_type: str) -> None:
+    """The columns are in 001's CREATE TABLE, which older installs ran before they were added.
+    One account per provider subject."""
+    cursor = conn.cursor()
+    try:
+        if db_type == "sqlite":
+            cursor.execute('PRAGMA table_info("Users")')
+            columns = {row[1].lower() for row in cursor.fetchall()}
+            if "oidc_provider_id" not in columns:
+                cursor.execute('ALTER TABLE "Users" ADD COLUMN oidc_provider_id INTEGER')
+            if "oidc_subject" not in columns:
+                cursor.execute('ALTER TABLE "Users" ADD COLUMN oidc_subject TEXT')
+            cursor.execute(
+                'CREATE UNIQUE INDEX IF NOT EXISTS idx_users_oidc_subject ON "Users"(oidc_provider_id, oidc_subject)'
+            )
+        else:
+            table = '"Users"' if db_type == "postgresql" else "Users"
+            if not _column_exists(cursor, db_type, "Users", "oidc_provider_id"):
+                cursor.execute(f"ALTER TABLE {table} ADD COLUMN oidc_provider_id INT")
+            if not _column_exists(cursor, db_type, "Users", "oidc_subject"):
+                cursor.execute(f"ALTER TABLE {table} ADD COLUMN oidc_subject VARCHAR(255)")
+            if not check_index_exists(cursor, db_type, "idx_users_oidc_subject"):
+                cursor.execute(
+                    f"CREATE UNIQUE INDEX idx_users_oidc_subject ON {table}(oidc_provider_id, oidc_subject)"
+                )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        cursor.close()
+
+
 # PinePods-extra migrations. They first shipped as 063-065, before upstream used those
 # numbers, and moved to 900-902 so they never collide with upstream's. Databases that
 # recorded them under the old numbers are relabelled by
