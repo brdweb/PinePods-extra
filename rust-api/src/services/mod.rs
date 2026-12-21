@@ -1,4 +1,5 @@
 pub mod ad_detection;
+pub mod ad_detection_llm;
 pub mod alternate_media;
 pub mod ai_client;
 pub mod ai_settings;
@@ -28,6 +29,8 @@ pub mod task_manager;
 pub mod tasks;
 pub mod transcript_search;
 pub mod transcription;
+pub mod transcription_openai;
+pub mod trusted_networks;
 pub mod url_guard;
 pub mod value4value;
 pub mod ytdlp;

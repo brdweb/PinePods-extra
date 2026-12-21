@@ -219,20 +219,23 @@ the Valkey/Redis service and its connection settings if you encounter this.
 ### Trusted Internal Feeds
 
 PinePods blocks private/reserved destinations when fetching feeds and related
-media. To use a trusted internal feed server, add either or both of these
-environment variables to the `pinepods` service:
+media. To use a trusted internal feed server, an admin adds its network or host
+name under Settings → Admin → Trusted networks.
+
+The fork's older environment variables still work, and are added to whatever is
+trusted there:
 
 ```yaml
 PINEPODS_FEED_ALLOWED_HOSTS: "feeds.example.internal,minuspod"
 PINEPODS_FEED_ALLOWED_CIDRS: "192.168.10.0/24,fd12:3456::/48"
 ```
 
-Both settings default to empty. Values are comma-separated; surrounding spaces
-and empty entries are ignored. Hosts are exact, case-insensitive names (or IP
-literals), without schemes, ports, paths, or wildcards. A trailing DNS dot is
-ignored. A trusted host may resolve to any address; CIDRs instead permit only
-addresses within the configured IPv4 or IPv6 networks. Invalid entries are
-ignored with a warning. Restart PinePods after changing these settings.
+Both default to empty. Values are comma-separated and read like a Trusted
+networks entry: a network, an address, a host name or a `*.suffix` wildcard.
+Only private, shared, benchmarking, loopback and unique-local addresses can be
+trusted, so a host name is allowed only when it resolves inside those ranges.
+Invalid entries are ignored with a warning. Restart PinePods after changing
+these variables.
 
 These exceptions apply to the shared feed/media URL guard, including each
 redirect hop, but not the image proxy. HTTP and HTTPS are still required, and

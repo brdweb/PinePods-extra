@@ -17,7 +17,7 @@ use crate::pages::podcast_layout::ClickedFeedURL;
 use crate::requests::pod_req::{
     call_add_category, call_add_podcast, call_adjust_silence_trim, call_adjust_skip_times,
     call_get_silence_trim, SilenceTrimRequest,
-    call_adjust_auto_transcribe, call_get_ai_status, call_get_auto_transcribe, AutoTranscribeRequest,
+    call_adjust_auto_transcribe, call_get_ai_status_full, call_get_auto_transcribe, AutoTranscribeRequest,
     call_get_auto_ad_detect, call_adjust_auto_ad_detect, AutoAdDetectRequest,
     call_get_auto_delete_on_complete, call_set_podcast_auto_delete_on_complete,
     call_get_ad_skip_auto_activate, call_adjust_ad_skip_auto_activate,
@@ -968,9 +968,13 @@ pub fn episode_layout() -> Html {
     // Silence-trim (#727) per-podcast settings
     let trim_silence = use_state(|| false);
     let silence_threshold = use_state(|| 2i32);
-    // Transcription (#726): per-podcast auto-transcribe + whether the AI sidecar is up
+    // Transcription (#726): per-podcast auto-transcribe + whether transcription can run; ad
+    // detection additionally needs the AI container.
     let auto_transcribe = use_state(|| false);
     let ai_available = use_state(|| false);
+    let ads_available = use_state(|| false);
+    // Admin switches that turn auto-transcribe / auto ad-detect on for every podcast.
+    let ai_auto_all = use_state(|| (false, false));
     // Ad detection (#790): per-podcast auto-detect + skip immediately vs. confirm-first
     let auto_ad_detect = use_state(|| false);
     let ad_skip_auto_activate = use_state(|| true);
@@ -1405,8 +1409,11 @@ pub fn episode_layout() -> Html {
     }
 
     let open_in_new_tab = Callback::from(move |url: String| {
-        let window = web_sys::window().unwrap();
-        window.open_with_url_and_target(&url, "_blank").unwrap();
+        // Feed-supplied, so it could be a javascript: URL.
+        if url.starts_with("http://") || url.starts_with("https://") {
+            let window = web_sys::window().unwrap();
+            window.open_with_url_and_target(&url, "_blank").unwrap();
+        }
     });
 
     // Function to handle link clicks
@@ -2593,6 +2600,8 @@ pub fn episode_layout() -> Html {
         let silence_threshold = silence_threshold.clone();
         let auto_transcribe = auto_transcribe.clone();
         let ai_available = ai_available.clone();
+        let ads_available = ads_available.clone();
+        let ai_auto_all = ai_auto_all.clone();
         let auto_ad_detect = auto_ad_detect.clone();
         let ad_skip_auto_activate = ad_skip_auto_activate.clone();
         let api_key = api_key.clone();
@@ -2609,6 +2618,8 @@ pub fn episode_layout() -> Html {
                     let at_server_name = server_name.clone();
                     let auto_transcribe = auto_transcribe.clone();
                     let ai_available = ai_available.clone();
+                    let ads_available = ads_available.clone();
+                    let ai_auto_all = ai_auto_all.clone();
                     let auto_ad_detect = auto_ad_detect.clone();
                     let ad_skip_auto_activate = ad_skip_auto_activate.clone();
                     wasm_bindgen_futures::spawn_local(async move {
@@ -2626,8 +2637,10 @@ pub fn episode_layout() -> Html {
                     });
                     // Transcription (#726) + ad detection (#790): AI availability + per-podcast opt-ins.
                     wasm_bindgen_futures::spawn_local(async move {
-                        if let Ok(up) = call_get_ai_status(&at_server_name, &at_api_key).await {
-                            ai_available.set(up);
+                        if let Ok(st) = call_get_ai_status_full(&at_server_name, &at_api_key).await {
+                            ai_available.set(st.transcription_ready);
+                            ads_available.set(st.ad_detection_available);
+                            ai_auto_all.set((st.auto_transcribe_all, st.auto_detect_ads_all));
                         }
                         if let Ok(enabled) =
                             call_get_auto_transcribe(&at_server_name, &at_api_key, user_id, pid).await
@@ -2724,7 +2737,9 @@ pub fn episode_layout() -> Html {
 
     // Auto-transcribe (#726): toggle immediately persists (no separate save button).
     let ai_available_val = *ai_available;
-    let auto_transcribe_checked = *auto_transcribe;
+    let ads_available_val = *ads_available;
+    let (transcribe_all, ads_all) = *ai_auto_all;
+    let auto_transcribe_checked = *auto_transcribe || transcribe_all;
     let auto_transcribe_toggle = {
         let auto_transcribe = auto_transcribe.clone();
         let api_key = api_key.clone();
@@ -2752,7 +2767,7 @@ pub fn episode_layout() -> Html {
     };
 
     // Auto ad-detect (#790): only enabled when auto-transcribe is on (ads need the transcript).
-    let auto_ad_detect_checked = *auto_ad_detect;
+    let auto_ad_detect_checked = *auto_ad_detect || ads_all;
     let ad_skip_auto_activate_checked = *ad_skip_auto_activate;
     let auto_ad_detect_toggle = {
         let auto_ad_detect = auto_ad_detect.clone();
@@ -3125,6 +3140,7 @@ pub fn episode_layout() -> Html {
                         <span class="toggle-track"><span class="toggle-thumb"></span></span>
                     </span>
                 </label>
+                <crate::components::setting_components::desktop_settings::PodcastAutoDownload podcast_id={*podcast_id} />
                 <label class="pm-setting">
                     <span class="pm-setting-text">
                         <span class="pm-setting-title">{ label_text(&i18n_auto_queue_new_episodes) }</span>
@@ -3318,24 +3334,31 @@ pub fn episode_layout() -> Html {
 
             if ai_available_val {
                 <section class="pm-settings">
-                    <label class="pm-setting">
+                    <label class={classes!("pm-setting", transcribe_all.then_some("is-disabled"))}>
                         <span class="pm-setting-text">
                             <span class="pm-setting-title">{ label_text(&i18n.t("episodes_layout.auto_transcribe")) }</span>
                             <span class="pm-setting-desc">{ &i18n.t("episodes_layout.auto_transcribe_desc") }</span>
+                            if transcribe_all {
+                                <span class="pm-setting-desc">{ &i18n.t("episodes_layout.enabled_server_wide") }</span>
+                            }
                         </span>
                         <span class="toggle">
-                            <input type="checkbox" id="auto-transcribe" checked={auto_transcribe_checked} onclick={auto_transcribe_toggle} />
+                            <input type="checkbox" id="auto-transcribe" checked={auto_transcribe_checked} disabled={transcribe_all} onclick={auto_transcribe_toggle} />
                             <span class="toggle-track"><span class="toggle-thumb"></span></span>
                         </span>
                     </label>
+                    if ads_available_val {
                     <div class="pm-setting pm-setting--stack">
-                        <label class={classes!("pm-setting", "pm-setting--flush", (!auto_transcribe_checked).then_some("is-disabled"))}>
+                        <label class={classes!("pm-setting", "pm-setting--flush", (ads_all || !auto_transcribe_checked).then_some("is-disabled"))}>
                             <span class="pm-setting-text">
                                 <span class="pm-setting-title">{ label_text(&i18n.t("episodes_layout.auto_ad_detect")) }</span>
                                 <span class="pm-setting-desc">{ &i18n.t("episodes_layout.auto_ad_detect_desc") }</span>
+                                if ads_all {
+                                    <span class="pm-setting-desc">{ &i18n.t("episodes_layout.enabled_server_wide") }</span>
+                                }
                             </span>
                             <span class="toggle">
-                                <input type="checkbox" id="auto-ad-detect" checked={auto_ad_detect_checked} disabled={!auto_transcribe_checked} onclick={auto_ad_detect_toggle} />
+                                <input type="checkbox" id="auto-ad-detect" checked={auto_ad_detect_checked} disabled={ads_all || !auto_transcribe_checked} onclick={auto_ad_detect_toggle} />
                                 <span class="toggle-track"><span class="toggle-thumb"></span></span>
                             </span>
                         </label>
@@ -3379,6 +3402,7 @@ pub fn episode_layout() -> Html {
                             </label>
                         }
                     </div>
+                    }
                 </section>
             }
 

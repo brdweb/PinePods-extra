@@ -466,25 +466,33 @@ pub async fn download_episode_file(
 
     // Download the episode file. Send a podcast-client User-Agent first; some hosts
     // (e.g. Buzzsprout) reject requests without one with 403 Forbidden.
-    let client = reqwest::Client::new();
+    let client = crate::services::url_guard::guarded_client()
+        .build()
+        .map_err(|e| AppError::internal(&format!("Failed to build HTTP client: {}", e)))?;
     let mut audio_bytes = None;
     let mut chosen_mime = String::from("audio/mpeg");
     let mut last_error = String::from("No source could be downloaded");
+    // A source the URL guard refused is the request's fault (400), not the server's.
+    let mut last_refused = false;
     for step in &plan.download {
-        if step.uri != original_episode_url {
-            if let Err(reason) = crate::services::url_guard::ensure_safe_public_url_async(&step.uri).await {
-                last_error = format!("Refusing alternate source: {reason}");
-                continue;
-            }
+        // Every source comes from the feed, so it can point anywhere.
+        if let Err(reason) = crate::services::url_guard::ensure_safe_public_url_async(&step.uri).await {
+            last_refused = true;
+            last_error = if step.uri == original_episode_url {
+                format!("Refusing to download episode URL: {reason}")
+            } else {
+                format!("Refusing alternate source: {reason}")
+            };
+            continue;
         }
         let build_request = |user_agent: &str| {
             let mut request = client
                 .get(&step.uri)
                 .header("User-Agent", user_agent)
                 .header("Accept", "*/*");
-            // Feed credentials stay on the original enclosure, not alternate hosts.
+            // Feed credentials stay on the original enclosure, and only on the feed's own site.
             if step.uri == original_episode_url {
-                if let Some((username, password)) = crate::services::http::feed_credentials(feed_username.as_deref(), feed_password.as_deref()) {
+                if let Some((username, password)) = crate::services::http::feed_credentials_for(&step.uri, feed_url.as_deref().unwrap_or_default(), feed_username.as_deref(), feed_password.as_deref()) {
                     request = request.basic_auth(username, Some(password));
                 }
             }
@@ -519,6 +527,7 @@ pub async fn download_episode_file(
                 hasher.update(&bytes);
                 if hasher.matches() == Some(false) {
                     last_error = "Downloaded file did not match its integrity hash".into();
+                    last_refused = false;
                     continue;
                 }
                 episode_url = step.uri.clone();
@@ -530,10 +539,19 @@ pub async fn download_episode_file(
                 audio_bytes = Some(bytes);
                 break;
             }
-            Err(err) => last_error = err,
+            Err(err) => {
+                last_error = err;
+                last_refused = false;
+            }
         }
     }
-    let audio_bytes = audio_bytes.ok_or_else(|| AppError::internal(last_error))?;
+    let audio_bytes = audio_bytes.ok_or_else(|| {
+        if last_refused {
+            AppError::bad_request(last_error)
+        } else {
+            AppError::internal(last_error)
+        }
+    })?;
     let file_ext = crate::services::alternate_media::file_extension(&chosen_mime, &episode_url);
     
     // Create a temporary file for metadata processing

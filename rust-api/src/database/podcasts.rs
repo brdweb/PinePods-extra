@@ -191,7 +191,8 @@ impl DatabasePool {
     ) -> AppResult<(i32, Option<i32>)> {
         let log = subscribed
             && crate::services::sync::events::should_log(self, podcast_values.user_id, origin).await
-            && crate::services::sync::shareable_feed(&podcast_values.pod_feed_url, username, password, false);
+            && !crate::services::sync::FeedSharing::of(self, podcast_values.user_id).await
+                .by_feed(&podcast_values.pod_feed_url, username, password, false);
         dialect_match!(self, {
             pg(pool) => {
                 // Check if podcast already exists
@@ -408,7 +409,8 @@ impl DatabasePool {
             return Ok(());
         };
         let log = crate::services::sync::events::should_log(self, user_id, origin).await
-            && crate::services::sync::shareable_feed(&feed_url, username.as_deref(), password.as_deref(), false);
+            && !crate::services::sync::FeedSharing::of(self, user_id).await
+                .by_feed(&feed_url, username.as_deref(), password.as_deref(), false);
         dialect_match!(self, {
             pg(pool) => {
                 let mut tx = q::begin(pool).await?;
@@ -560,7 +562,8 @@ impl DatabasePool {
         origin: crate::services::sync::SyncOrigin,
     ) -> AppResult<i32> {
         let log = crate::services::sync::events::should_log(self, podcast_values.user_id, origin).await
-            && crate::services::sync::shareable_feed(&podcast_values.pod_feed_url, username, password, false);
+            && !crate::services::sync::FeedSharing::of(self, podcast_values.user_id).await
+                .by_feed(&podcast_values.pod_feed_url, username, password, false);
         dialect_match!(self, {
             pg(pool) => {
                 // Check if podcast already exists
@@ -776,6 +779,8 @@ impl DatabasePool {
                 .await?;
                 let Some(podcast) = podcast else { return Ok(None) };
                 let feed_url: String = podcast.try_get::<Option<String>, _>("feedurl")?.unwrap_or_default();
+                // By its own address even while clients have it under its Pinepods feed: external
+                // targets know it by that, and clients drop an address they don't have.
                 let shareable = shareable_feed(
                     &feed_url,
                     podcast.try_get::<Option<String>, _>("username")?.as_deref(),
@@ -794,9 +799,7 @@ impl DatabasePool {
                     Vec::new()
                 } else {
                     q::query_scalar(sqlx::AssertSqlSafe(format!(
-                        r#"SELECT downloadedlocation FROM "DownloadedEpisodes" WHERE userid = $1 AND episodeid IN ({episodes})
-                           UNION ALL
-                           SELECT downloadedlocation FROM "DownloadedVideos" WHERE userid = $1 AND videoid IN (SELECT videoid FROM "YouTubeVideos" WHERE podcastid = {podcast_id})"#
+                        r#"SELECT downloadedlocation FROM "DownloadedEpisodes" WHERE userid = $1 AND episodeid IN ({episodes})"#
                     )))
                     .bind(user_id)
                     .fetch_all(&mut *tx)
@@ -858,6 +861,8 @@ impl DatabasePool {
                 .await?;
                 let Some(podcast) = podcast else { return Ok(None) };
                 let feed_url: String = podcast.try_get::<Option<String>, _>("FeedURL")?.unwrap_or_default();
+                // By its own address even while clients have it under its Pinepods feed: external
+                // targets know it by that, and clients drop an address they don't have.
                 let shareable = shareable_feed(
                     &feed_url,
                     podcast.try_get::<Option<String>, _>("Username")?.as_deref(),
@@ -873,11 +878,8 @@ impl DatabasePool {
                     Vec::new()
                 } else {
                     sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-                        "SELECT DownloadedLocation FROM DownloadedEpisodes WHERE UserID = ? AND EpisodeID IN ({episodes})
-                         UNION ALL
-                         SELECT DownloadedLocation FROM DownloadedVideos WHERE UserID = ? AND VideoID IN (SELECT VideoID FROM YouTubeVideos WHERE PodcastID = {podcast_id})"
+                        "SELECT DownloadedLocation FROM DownloadedEpisodes WHERE UserID = ? AND EpisodeID IN ({episodes})"
                     )))
-                    .bind(user_id)
                     .bind(user_id)
                     .fetch_all(&mut *tx)
                     .await?
