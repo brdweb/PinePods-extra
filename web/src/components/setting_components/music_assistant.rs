@@ -18,6 +18,7 @@ fn problem_key(problem: MaProblem) -> &'static str {
         MaProblem::StreamHint => "music_assistant.stream_hint",
         MaProblem::NotConfigured => "music_assistant.not_configured",
         MaProblem::AuthFailed => "music_assistant.auth_failed",
+        MaProblem::NotTrusted => "music_assistant.not_trusted",
         MaProblem::Other => "music_assistant.command_failed",
     }
 }

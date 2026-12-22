@@ -188,3 +188,28 @@ async fn playlist_next_comes_first_and_keeps_the_playlist() {
         episode(queued, None)
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_on_a_private_network_needs_an_admin_to_trust_it() {
+    let app = TestApp::new().await;
+    let admin = app.admin().await;
+    let user = app.user("ma-trust").await;
+    let settings = json!({ "user_id": user.id, "server_url": "http://192.168.78.5:8095" });
+
+    let refused = app.put("/api/data/music_assistant/settings").key(&user).json(&settings).send().await;
+    refused.assert_status(400);
+    assert!(refused.text().contains("Trusted networks"), "{}", refused.text());
+    let probe = app
+        .post("/api/data/music_assistant/test")
+        .key(&user)
+        .json(&json!({ "user_id": user.id, "server_url": "http://192.168.78.5:8095", "token": "t" }))
+        .send()
+        .await
+        .ok_json();
+    assert_eq!(probe["ok"], false, "{probe}");
+    assert!(probe["detail"].as_str().unwrap_or_default().contains("Trusted networks"), "{probe}");
+
+    app.post("/api/data/trusted_networks").key(admin).json(&json!({ "value": "192.168.78.0/24" })).send().await.assert_ok();
+    let saved = app.put("/api/data/music_assistant/settings").key(&user).json(&settings).send().await.ok_json();
+    assert_eq!(saved["server_url"], "http://192.168.78.5:8095", "{saved}");
+}
