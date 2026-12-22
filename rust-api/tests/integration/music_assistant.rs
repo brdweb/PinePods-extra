@@ -188,3 +188,53 @@ async fn playlist_next_comes_first_and_keeps_the_playlist() {
         episode(queued, None)
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_on_a_private_network_needs_an_admin_to_trust_it() {
+    let app = TestApp::new().await;
+    let admin = app.admin().await;
+    let user = app.user("ma-trust").await;
+    let settings = json!({ "user_id": user.id, "server_url": "http://192.168.78.5:8095" });
+
+    let refused = app.put("/api/data/music_assistant/settings").key(&user).json(&settings).send().await;
+    refused.assert_status(400);
+    assert!(refused.text().contains("Trusted networks"), "{}", refused.text());
+    let probe = app
+        .post("/api/data/music_assistant/test")
+        .key(&user)
+        .json(&json!({ "user_id": user.id, "server_url": "http://192.168.78.5:8095", "token": "t" }))
+        .send()
+        .await
+        .ok_json();
+    assert_eq!(probe["ok"], false, "{probe}");
+    assert!(probe["detail"].as_str().unwrap_or_default().contains("Trusted networks"), "{probe}");
+
+    app.post("/api/data/trusted_networks").key(admin).json(&json!({ "value": "192.168.78.0/24" })).send().await.assert_ok();
+    let saved = app.put("/api/data/music_assistant/settings").key(&user).json(&settings).send().await.ok_json();
+    assert_eq!(saved["server_url"], "http://192.168.78.5:8095", "{saved}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_connection_test_reaches_a_server_by_name() {
+    let app = TestApp::new().await;
+    let user = app.user("ma-name").await;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let server = tokio::spawn(async move {
+        let (stream, _) = listener.accept().await.unwrap();
+        // Finishing the handshake is enough: the socket went to the address the guard checked.
+        tokio_tungstenite::accept_async(stream).await.is_ok()
+    });
+
+    let probe = app
+        .post("/api/data/music_assistant/test")
+        .key(&user)
+        .json(&json!({ "user_id": user.id, "server_url": format!("http://localhost:{port}"), "token": "t" }))
+        .send()
+        .await
+        .ok_json();
+    let detail = probe["detail"].as_str().unwrap_or_default();
+    assert!(!detail.contains("could not connect"), "{probe}");
+    let shook_hands = tokio::time::timeout(std::time::Duration::from_secs(5), server).await;
+    assert!(shook_hands.expect("the server was never reached").unwrap(), "no WebSocket handshake");
+}

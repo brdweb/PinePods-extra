@@ -2270,6 +2270,7 @@
     "unreachable": "Music Assistant is unreachable. Check the server URL and that this PinePods server can open its WebSocket.",
     "not_configured": "Add a server URL, a token, and the PinePods URL before enabling.",
     "auth_failed": "Music Assistant rejected the token.",
+    "not_trusted": "This server doesn't trust the Music Assistant address yet. An admin can add its network under Settings → Admin → Trusted networks.",
     "command_failed": "Music Assistant command failed",
     "speakers": "MA-Speakers",
     "speaker_picker": "MA-Speakers",

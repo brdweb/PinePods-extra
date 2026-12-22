@@ -11,9 +11,11 @@ Refresh it after each upstream sync, and whenever an upstream pull request from 
 | [#1114](https://github.com/madeofpendletonwool/PinePods/pull/1114) auto-queue (#648) | fork #43, #45, #46 | Merged 2026-11-27 as migration **119** | The fork now uses upstream's 119. Nothing left to reconcile. |
 | [#1160](https://github.com/madeofpendletonwool/PinePods/pull/1160) Music Assistant (#1014) | branch `upstream/music-assistant-1014` | **Closed 2026-12-20**, with no maintainer response, and replaced by #1241-#1244 (step 2 below). | Kept for its history: the live Music Assistant test run and the four bugs it found. |
 | [#1241](https://github.com/madeofpendletonwool/PinePods/pull/1241) progress API for outside players | fork #64 (server part) | Opened 2026-12-20 | `music_assistant` listen client and `progress_updated_at` in `get_episode_metadata`, plus a web/mobile stats label. Independent. With it, stock PinePods works with the out-of-tree provider. |
-| [#1242](https://github.com/madeofpendletonwool/PinePods/pull/1242) bridge, server only | #1160 rebased onto 0.9.3 | Opened 2026-12-20 | Migration **125**. New versus the fork: the Music Assistant server must pass the URL guard (`ensure_server_allowed`, so an admin trusts it under Trusted networks), and the demo guard blocks the MA write routes. The fork has neither yet. |
+| [#1242](https://github.com/madeofpendletonwool/PinePods/pull/1242) bridge, server only | #1160 rebased onto 0.9.3 | Opened 2026-12-20 | Migration **125**. New versus the fork: the Music Assistant server must pass the URL guard (`ensure_server_allowed`, so an admin trusts it under Trusted networks), and the demo guard blocks the MA write routes. A second commit (2026-12-22) connects only to the address the guard checked (`url_guard::guarded_connect`). The fork has all three. |
 | [#1243](https://github.com/madeofpendletonwool/PinePods/pull/1243) web settings page | #1160 | Opened 2026-12-20, stacked on #1242 | Adds `MaProblem::NotTrusted` with the `music_assistant.not_trusted` string. |
 | [#1244](https://github.com/madeofpendletonwool/PinePods/pull/1244) web speaker controls | #1160 | Opened 2026-12-20, stacked on #1243 | Same UI as #1160. |
+| [#1245](https://github.com/madeofpendletonwool/PinePods/pull/1245) download and its count in one transaction | written for upstream | Opened 2026-12-20 | The fork carries the same commit. Nothing to reconcile when it merges. |
+| [#1249](https://github.com/madeofpendletonwool/PinePods/pull/1249) playlist RSS feed 500 (#1248) | written for upstream | Opened 2026-12-22 | The fork carries the same fix and test. Nothing to reconcile when it merges. |
 | [#1189](https://github.com/madeofpendletonwool/PinePods/pull/1189) page tests wait for text | fork #71 | Merged 2026-12-05 | Sync #72 brought it back with no change to `web/src/tests/pages.rs`. Nothing left to reconcile. |
 
 ## Upstream pull requests carried in the fork before upstream merges them
@@ -34,7 +36,6 @@ Upstream merged #1182 (Modernize web dialogs) on 2026-12-03 with the same commit
   - #66: versioned web modules (`startup/version-web-bundle.sh`, nginx caching). Without it, an upgraded server can serve a blank page because of SRI failures in cached browsers.
   - #37: FallbackImage retries the image proxy after `src` changes.
   - Both are small and independent. Check that upstream hasn't fixed them before sending. On 2026-12-20 (0.9.3) upstream still has no `startup/version-web-bundle.sh`.
-- **Known gap: demo mode.** Upstream's demo guard (#1202, `DEMO_MODE=true`, off by default) is a list of blocked routes. It doesn't list the fork's Music Assistant routes (`music_assistant/settings`, `music_assistant/test`, `music_assistant/command`), which reach a server the user names. Add them before running the fork as a demo, and to #1160 or its successors when they are rebased.
 - **Fork tooling.** `AGENTS.md`, `CLAUDE.md`, `docs/agent-mistakes.md`, this file, the Android side-by-side test APK workflow, CI skips for iOS and GitHub Pages, and the startup script tests.
 
 ## Fork adjustments made at the 0.9.3 sync
@@ -60,7 +61,7 @@ Upstream merged #1182 (Modernize web dialogs) on 2026-12-03 with the same commit
 
 With no response by the deadline, #1160 was closed and replaced by #1241 (progress API), #1242 (server bridge), #1243 (web settings, stacked) and #1244 (web speakers, stacked). Each branch is one squashed commit on upstream 0.9.3 (f36caf98), and each passed its own checks. #66 (versioned web modules) and #37 (FallbackImage retry) can still be sent as separate bug-fix PRs at any time.
 
-**Bring back into the fork** whatever the split added, so the code stays the same on both sides: the Trusted-networks check on the MA server URL, the demo-guard entries and `MaProblem::NotTrusted`. If upstream merges #1242, map fork migration 901 to 125 with `RENUMBERED_MIGRATIONS` (see Database migrations).
+What the split added is back in the fork since 2026-12-22: the Trusted-networks check on the MA server URL, the demo-guard entries and `MaProblem::NotTrusted`. If upstream merges #1242, map fork migration 901 to 125 with `RENUMBERED_MIGRATIONS` (see Database migrations).
 
 ### Step 3: if the split PRs also stall (about 2027-01-19) or the maintainer declines the bridge
 

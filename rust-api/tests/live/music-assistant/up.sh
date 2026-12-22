@@ -74,7 +74,7 @@ api() {
     -e DB_NAME=pinepods_database -e VALKEY_HOST=pp-live-valkey -e VALKEY_PORT=6379 \
     -e HOSTNAME=http://pp-live-api:8032 -e PINEPODS_PORT=8032 -e DEFAULT_LANGUAGE=en \
     -e SEARCH_API_URL=http://127.0.0.1:9/search -e PEOPLE_API_URL=http://127.0.0.1:9 \
-    -e PINEPODS_FEED_ALLOWED_HOSTS=pp-live-feeds -e RUST_LOG="${RUST_LOG:-info,pinepods_api::services::music_assistant=debug}" \
+    -e PINEPODS_FEED_ALLOWED_HOSTS=pp-live-feeds,pp-live-ma -e RUST_LOG="${RUST_LOG:-info,pinepods_api::services::music_assistant=debug}" \
     -e CARGO_TARGET_DIR=/target \
     rust:1.99-bookworm bash -c '
       set -e

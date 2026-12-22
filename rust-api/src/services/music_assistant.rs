@@ -118,6 +118,17 @@ pub fn parse_server_url(raw: &str) -> Result<MaEndpoints, String> {
     })
 }
 
+/// Refuse a Music Assistant server the URL guard refuses. Music Assistant usually runs on the
+/// LAN, so an admin trusts its network (or host name) under Trusted networks first; without
+/// that, any user could make this server open connections inside its network.
+pub async fn ensure_server_allowed(endpoints: &MaEndpoints) -> Result<(), String> {
+    crate::services::url_guard::ensure_safe_public_url_async(&endpoints.origin)
+        .await
+        .map_err(|reason| {
+            format!("Music Assistant server refused: {reason}. An admin can allow it under Settings → Admin → Trusted networks.")
+        })
+}
+
 /// Origin Music Assistant will use to fetch `/api/data/stream/...`.
 ///
 /// Must be http(s) with no path. Loopback is rejected: MA is another machine
@@ -2282,14 +2293,25 @@ pub struct ProbeReport {
     pub warning: Option<String>,
 }
 
-pub async fn probe(ws_url: &str, token: &str) -> ProbeReport {
-    let connect = tokio::time::timeout(
-        Duration::from_secs(10),
-        tokio_tungstenite::connect_async(ws_url),
-    )
-    .await;
+/// Open the WebSocket on a connection the URL guard made, so the server's name can't resolve
+/// somewhere else between `ensure_server_allowed` and the connect (DNS rebinding).
+async fn connect_server(
+    endpoints: &MaEndpoints,
+) -> Result<
+    tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>,
+    String,
+> {
+    let stream = crate::services::url_guard::guarded_connect(&endpoints.origin).await?;
+    tokio_tungstenite::client_async_tls(&endpoints.ws, stream)
+        .await
+        .map(|(socket, _)| socket)
+        .map_err(|e| e.to_string())
+}
+
+pub async fn probe(endpoints: &MaEndpoints, token: &str) -> ProbeReport {
+    let connect = tokio::time::timeout(Duration::from_secs(10), connect_server(endpoints)).await;
     let socket = match connect {
-        Ok(Ok((socket, _))) => socket,
+        Ok(Ok(socket)) => socket,
         Ok(Err(e)) => {
             return ProbeReport::fail(redact(format!("could not connect: {e}"), token));
         }
@@ -2489,7 +2511,11 @@ pub async fn save_settings(
         .map(str::trim)
         .filter(|s| !s.is_empty())
     {
-        Some(raw) => Some(parse_server_url(raw).map_err(AppError::bad_request)?.origin),
+        Some(raw) => {
+            let endpoints = parse_server_url(raw).map_err(AppError::bad_request)?;
+            ensure_server_allowed(&endpoints).await.map_err(AppError::bad_request)?;
+            Some(endpoints.origin)
+        }
         None => existing.server_url.clone(),
     };
     let mut external = match update
@@ -2574,6 +2600,9 @@ pub async fn test_connection(
         ));
     };
     let endpoints = parse_server_url(&url_raw).map_err(AppError::bad_request)?;
+    if let Err(reason) = ensure_server_allowed(&endpoints).await {
+        return Ok(ProbeReport::fail(&reason));
+    }
     let token_owned = if let Some(t) = token.map(str::trim).filter(|t| !t.is_empty()) {
         t.to_string()
     } else if let Some(enc) = stored.token_encrypted.as_deref().filter(|t| !t.is_empty()) {
@@ -2583,7 +2612,7 @@ pub async fn test_connection(
             "Music Assistant is not configured. Provide a server URL and token.",
         ));
     };
-    Ok(probe(&endpoints.ws, &token_owned).await)
+    Ok(probe(&endpoints, &token_owned).await)
 }
 
 async fn read_settings(db: &DatabasePool, user_id: i32) -> AppResult<StoredSettings> {
@@ -3842,14 +3871,12 @@ async fn run_once(
     tracks: &mut HashMap<String, QueueTrack>,
     retained: &mut HashMap<String, String>,
 ) -> Result<(), String> {
-    let socket = tokio::time::timeout(
-        Duration::from_secs(10),
-        tokio_tungstenite::connect_async(&endpoints.ws),
-    )
-    .await
-    .map_err(|_| "timed out connecting to Music Assistant".to_string())?
-    .map_err(|e| redact(e.to_string(), token))?
-    .0;
+    // Checked on every connect, so removing the trust stops the bridge.
+    ensure_server_allowed(endpoints).await?;
+    let socket = tokio::time::timeout(Duration::from_secs(10), connect_server(endpoints))
+        .await
+        .map_err(|_| "timed out connecting to Music Assistant".to_string())?
+        .map_err(|e| redact(e, token))?;
     let (cmd_tx, cmd_rx) = mpsc::unbounded_channel();
     let (note_tx, mut note_rx) = mpsc::unbounded_channel();
     let token_for_drive = token.to_string();

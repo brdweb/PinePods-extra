@@ -219,8 +219,9 @@ the Valkey/Redis service and its connection settings if you encounter this.
 ### Trusted Internal Feeds
 
 PinePods blocks private/reserved destinations when fetching feeds and related
-media. To use a trusted internal feed server, an admin adds its network or host
-name under Settings → Admin → Trusted networks.
+media, and when connecting to Music Assistant. To use a trusted internal feed
+server, or a Music Assistant server on your LAN, an admin adds its network or
+host name under Settings → Admin → Trusted networks.
 
 The fork's older environment variables still work, and are added to whatever is
 trusted there:

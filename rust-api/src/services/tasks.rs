@@ -273,17 +273,20 @@ async fn record_youtube_download(
                 .fetch_optional(pool)
                 .await?;
             if existing.is_none() {
+                // One transaction, so the download and its count appear together.
+                let mut tx = q::begin(pool).await?;
                 q::query(r#"INSERT INTO "DownloadedVideos" (userid, videoid, downloadedsize, downloadedlocation) VALUES ($1, $2, $3, $4)"#)
                     .bind(user_id)
                     .bind(video_id)
                     .bind(file_size)
                     .bind(output_path)
-                    .execute(pool)
+                    .execute(&mut *tx)
                     .await?;
                 q::query(r#"UPDATE "UserStats" SET episodesdownloaded = episodesdownloaded + 1 WHERE userid = $1"#)
                     .bind(user_id)
-                    .execute(pool)
+                    .execute(&mut *tx)
                     .await?;
+                tx.commit().await?;
             }
         },
         mysql(pool) => {
@@ -293,17 +296,19 @@ async fn record_youtube_download(
                 .fetch_optional(pool)
                 .await?;
             if existing.is_none() {
+                let mut tx = pool.begin().await?;
                 sqlx::query("INSERT INTO DownloadedVideos (UserID, VideoID, DownloadedSize, DownloadedLocation) VALUES (?, ?, ?, ?)")
                     .bind(user_id)
                     .bind(video_id)
                     .bind(file_size)
                     .bind(output_path)
-                    .execute(pool)
+                    .execute(&mut *tx)
                     .await?;
                 sqlx::query("UPDATE UserStats SET EpisodesDownloaded = EpisodesDownloaded + 1 WHERE UserID = ?")
                     .bind(user_id)
-                    .execute(pool)
+                    .execute(&mut *tx)
                     .await?;
+                tx.commit().await?;
             }
         },
     });
@@ -786,6 +791,8 @@ impl TaskSpawner {
                 // Update database with download info
                 dialect_match!(&db_pool, {
                     pg(pool) => {
+                        // One transaction, so the download and its count appear together.
+                        let mut tx = q::begin(pool).await?;
                         q::query(r#"
                             INSERT INTO "DownloadedEpisodes" (userid, episodeid, downloadedsize, downloadedlocation)
                             VALUES ($1, $2, $3, $4)
@@ -794,7 +801,7 @@ impl TaskSpawner {
                         .bind(episode_id)
                         .bind(downloaded as i64)
                         .bind(file_path.to_string_lossy().as_ref())
-                        .execute(pool)
+                        .execute(&mut *tx)
                         .await?;
 
                         // Update UserStats table to increment EpisodesDownloaded count
@@ -802,10 +809,12 @@ impl TaskSpawner {
                             UPDATE "UserStats" SET episodesdownloaded = episodesdownloaded + 1 WHERE userid = $1
                         "#)
                         .bind(user_id)
-                        .execute(pool)
+                        .execute(&mut *tx)
                         .await?;
+                        tx.commit().await?;
                     },
                     mysql(pool) => {
+                        let mut tx = pool.begin().await?;
                         sqlx::query("
                             INSERT INTO DownloadedEpisodes (UserID, EpisodeID, DownloadedSize, DownloadedLocation)
                             VALUES (?, ?, ?, ?)
@@ -814,7 +823,7 @@ impl TaskSpawner {
                         .bind(episode_id)
                         .bind(downloaded as i64)
                         .bind(file_path.to_string_lossy().as_ref())
-                        .execute(pool)
+                        .execute(&mut *tx)
                         .await?;
 
                         // Update UserStats table to increment EpisodesDownloaded count
@@ -822,8 +831,9 @@ impl TaskSpawner {
                             UPDATE UserStats SET EpisodesDownloaded = EpisodesDownloaded + 1 WHERE UserID = ?
                         ")
                         .bind(user_id)
-                        .execute(pool)
+                        .execute(&mut *tx)
                         .await?;
+                        tx.commit().await?;
                     },
                 });
                 

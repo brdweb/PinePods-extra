@@ -260,6 +260,8 @@ pub enum MaProblem {
     StreamHint,
     NotConfigured,
     AuthFailed,
+    /// The server refuses the Music Assistant address until an admin trusts its network.
+    NotTrusted,
     Other,
 }
 
@@ -335,6 +337,9 @@ pub fn external_base_is_rejected(raw: &str) -> bool {
 
 pub fn classify_ma_text(text: &str) -> MaProblem {
     let lower = text.to_ascii_lowercase();
+    if lower.contains("trusted networks") {
+        return MaProblem::NotTrusted;
+    }
     if lower.contains("localhost")
         || lower.contains("loopback")
         || lower.contains("link-local")
@@ -1274,6 +1279,10 @@ mod tests {
         assert_eq!(
             classify_ma_text("Invalid or expired token"),
             MaProblem::AuthFailed
+        );
+        assert_eq!(
+            classify_ma_text("Music Assistant server refused: host 'localhost' resolves to 127.0.0.1, a private/reserved address not in this server's trusted networks. An admin can allow it under Settings → Admin → Trusted networks."),
+            MaProblem::NotTrusted
         );
     }
 
