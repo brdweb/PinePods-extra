@@ -19,6 +19,10 @@ async fn mobile_contract() {
     }
     let pod = app.subscribe(&user, &app.feed("show.xml", &feed), 3).await;
 
+    // The Music Assistant settings test saves a LAN server, which an admin has to trust first.
+    let admin = app.admin().await;
+    app.post("/api/data/trusted_networks").key(admin).json(&json!({ "value": "192.168.1.20" })).send().await.assert_ok();
+
     let mobile = crate::harness::env::repo_root().join("mobile");
     let output = tokio::process::Command::new("flutter")
         .args(["test", "test/contract/server_contract_test.dart", "--reporter", "expanded"])
